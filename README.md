@@ -28,7 +28,23 @@
 
 <div dir="rtl">
 
-الأزرار تبقى حتى مع ملء الشاشة. السهم يخفيها، والمقبض الصغير تحت يرجّعها. والترس يفتح إعدادات WindowKeeper.
+الأزرار تبقى حتى مع ملء الشاشة. السهم يخفيها، والمقبض الصغير تحت يرجّعها.
+
+- **زر القائمة ☰:** عليه سهم، والضغط عليه يعطيكم خيارين: إعدادات PocketNT أو إعدادات WindowKeeper.
+- **زر قلب الشاشة:** يوريكم كيف تخلّون الشاشة تنقلب مع الجوال، وكيف تقفلونها.
+- **مكان زر الرجوع:** يسار أو يمين، ويتبدّل مع زر البرامج المفتوحة.
+- **تأثير الضغط:** الزر ينوّر لما تضغطونه، وتطلع دائرة صغيرة مكان كل لمسة على الشاشة.
+
+كل وحدة منها لها خيار في الإعدادات. وإذا طفيتوا زر قلب الشاشة، يرجع مكانه ترس يفتح إعدادات WindowKeeper.
+
+## قلب الشاشة وقفلها
+
+القلب من PocketNT نفسه، وما يقدر برنامج داخل ويندوز يسويه عنكم. تفعّلونه مرة وحدة: من قائمة PocketNT اختاروا العرض، ثم اتجاه سطح المكتب، ثم **حسب وضعية الهاتف**، ثم تطبيق. وبعدها تنقلب الشاشة كل ما لفّيتوا الجوال.
+
+- **القفل:** من نفس المكان اختاروا **أفقي** وتثبت بالعرض حتى لو وقّفتوا الجوال، أو **عمودي** وتثبت بالطول.
+- **لبرنامج واحد، مثل فيديو:** افتحوه، ومن قائمة PocketNT اختاروا **نافذة مستقلة**. وقتها يمشي عليه قفل أندرويد نفسه.
+
+وإذا ملأ الفيديو الشاشة وهي بالعرض، تختفي الأزرار من نفسها ويبقى المقبض الصغير، وترجع لما تطلعون من ملء الشاشة.
 
 ## بدل شريط ويندوز
 
@@ -40,7 +56,7 @@
 
 الأزرار من البداية فوق شريط المهام. من الإعدادات اختاروا **بدل الشريط**، وتاخذ مكانه ومقاسه، ويمديكم تكبّرونها أو تصغّرونها. وإذا بغيتوا ترجعون، اختاروا **فوق الشريط**.
 
-- **علامة ويندوز:** ضغطة تفتح قائمة ابدأ، وضغطة مطوّلة تفتح خيارات فيها قائمة PocketNT وإعدادات WindowKeeper والإشعارات ومستكشف الملفات وإدارة المهام وتشغيل برنامج.
+- **علامة ويندوز:** ضغطة تفتح قائمة ابدأ، وضغطة مطوّلة تفتح خيارات فيها إعدادات PocketNT وإعدادات WindowKeeper والإشعارات ومستكشف الملفات وإدارة المهام وتشغيل برنامج.
 - **الساعة والواي فاي والبطارية:** تنتقل للخط الأسود فوق. وإذا ما فيه خط أسود، تطلع في صف الأزرار نفسه.
 - **البرامج المفتوحة:** من زر المربع، لأن أيقوناتها كانت في الشريط.
 
@@ -74,7 +90,7 @@
 
 <div dir="rtl">
 
-تنفتح من الترس في صف الأزرار، أو من اختصار `WindowKeeper` على سطح المكتب. وفيها غير اللي فوق:
+تنفتح من زر القائمة ☰ في صف الأزرار، أو من اختصار `WindowKeeper` على سطح المكتب. وفيها غير اللي فوق:
 
 - **أعرض وأنحف:** ارتفاع خط الكاميرا، عشر نقاط كل ضغطة.
 - **متابعة العمل والشاشة مطفأة:** تشغّل صوت صامت عشان ما يوقف أندرويد الشغل. تجريبية، وتستهلك البطارية أكثر.
@@ -101,7 +117,23 @@ Get `WindowKeeper-Setup.exe` from the [latest release](../../releases/latest) an
 
 ![What each button does](images/2-buttons-en.png)
 
-They stay when a program fills the screen. The arrow puts them away and the small handle brings them back. The gear opens WindowKeeper's settings.
+They stay when a program fills the screen. The arrow puts them away and the small handle brings them back.
+
+- **The menu button ☰** has a small arrow and offers two choices: PocketNT's settings or WindowKeeper's.
+- **The turn button** shows how to have the screen turn with the phone, and how to lock it.
+- **Back** can be at the left or at the right; the open windows are at the other side.
+- **Pressing:** a button lights up when you press it, and a small circle shows where a finger tapped anywhere on the screen.
+
+Each of these has its own option in the settings. Without the turn button there is a gear in its place, which opens WindowKeeper's settings.
+
+### Turning and locking the screen
+
+PocketNT does that, and no program inside Windows can do it for you. Choose it once: in PocketNT's menu, Display, then How the desktop lies, then **As the phone is held**, then Apply. From then on the screen turns whenever you turn the phone.
+
+- **To lock it,** choose **Landscape** in the same place: it stays on its side, also when you hold the phone upright. **Portrait** keeps it upright.
+- **For one program, such as a video,** open it and choose **Window of its own** in PocketNT's menu. Android's own rotation lock works for that window.
+
+When a video fills the screen on its side, the buttons go away by themselves and leave the small handle. They come back when it no longer fills the screen.
 
 ### In place of the taskbar
 
@@ -109,7 +141,7 @@ They stay when a program fills the screen. The arrow puts them away and the smal
 
 At first the buttons are above the taskbar. The option **Instead of it** in the settings puts them in its place, as large as it was, and their size can still be changed; **Above taskbar** puts them back above it.
 
-- **The Windows sign:** a tap opens Start. A long press opens a menu with PocketNT's own menu, WindowKeeper's settings, the notifications, File Explorer, Task Manager and Run.
+- **The Windows sign:** a tap opens Start. A long press opens a menu with PocketNT's settings, WindowKeeper's settings, the notifications, File Explorer, Task Manager and Run.
 - **Clock, Wi-Fi and battery:** they move to the black bar at the top, or into the row itself where there is no such bar.
 - **Open windows:** they are behind the square button, as the taskbar's icons are covered.
 
@@ -131,7 +163,7 @@ Two options, both off at first: the clock on one side of the camera, Wi-Fi and b
 
 ![Any size you like](images/4-settings-en.png)
 
-They open from the gear in the row or from the `WindowKeeper` shortcut on the desktop. From the top: the bar at the camera and its height, the clock and its side, Wi-Fi and battery, the buttons, above the taskbar or in its place, their size, going on with work while the phone's screen is off, and the language. Going on with the screen off plays silence so that Android does not stop Windows; it is experimental and uses more battery.
+They open from the menu button ☰ in the row or from the `WindowKeeper` shortcut on the desktop. From the top: the bar at the camera and its height, the clock and its side, Wi-Fi and battery, the buttons, above the taskbar or in its place, their size, the side of the back button, lighting up when pressed, the turn button, the two choices of the menu button, going away for a sideways video, the circle at a tap, going on with work while the phone's screen is off, and the language. Going on with the screen off plays silence so that Android does not stop Windows; it is experimental and uses more battery.
 
 WindowKeeper also puts windows back that go over the edge of the screen, also after the phone is turned.
 

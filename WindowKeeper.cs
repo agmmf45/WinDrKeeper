@@ -10,6 +10,9 @@
 // Above the taskbar there are Android's three buttons: back (Alt+Left), home (the desktop) and the open windows (PocketNT's switcher).
 // Beside them is one for PocketNT's own menu, with its keyboard and mouse: nothing can be added to that menu from inside Windows.
 // They stay when a program fills the screen. An arrow beside them puts them away, for a video; then a handle at the edge brings them back.
+// Where a program fills a screen that lies on its side, they go by themselves and come back after it. The screen is turned by PocketNT alone,
+// where it is told to follow the phone: one more button shows how. PocketNT lets no program inside Windows make the phone vibrate, so that
+// a press is felt; instead the button lights up, and a circle shows where a finger tapped.
 //
 // They can also take the taskbar's place, with a button for Start. The taskbar is not hidden then, as PocketNT 0.2.10 would show it
 // again and again: it lies behind them, moved down as far as they are lower. If this program is ended by force, it is there at once.
@@ -31,6 +34,12 @@
 //   WindowKeeper.exe --clock on|off|right|left  whether the time and the date are in that bar, and where; as in its window
 //   WindowKeeper.exe --signs on|off       whether the network and the battery are there; as in its window
 //   WindowKeeper.exe --language ar|en     what its windows speak; as in its window
+//   WindowKeeper.exe --back left|right    the side of home that back is on, with the open windows on the other; as in its window
+//   WindowKeeper.exe --press on|off       whether a button lights up when it is pressed; as in its window
+//   WindowKeeper.exe --sideways on|off    whether the buttons go away while a program fills a screen on its side; as in its window
+//   WindowKeeper.exe --touch on|off       whether a circle shows where a finger tapped; as in its window
+//   WindowKeeper.exe --turn on|off        whether there is a button for turning the screen, where that for the settings is otherwise
+//   WindowKeeper.exe --ask on|off         whether the button for the menu offers PocketNT's and these settings, or opens that menu
 //   WindowKeeper.exe --stop               ends the one in the background
 // For tests, as if the screen had been that large before:
 //   WindowKeeper.exe --from 3120x1440        stays in the background, too
@@ -51,8 +60,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("WindowKeeper")]
 [assembly: AssemblyProduct("WindowKeeper")]
 [assembly: AssemblyDescription("Keeps windows on the phone's screen and below its camera")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 static class Native
 {
@@ -109,7 +118,21 @@ static class Native
     [DllImport("kernel32")] public static extern bool GetSystemPowerStatus(out POWER power);
     [DllImport("iphlpapi")] public static extern int GetBestInterface(uint to, out int index);
     [DllImport("iphlpapi")] public static extern int GetIfEntry([In, Out] byte[] row);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RAWDEVICE { public short Page, Usage; public int Flags; public IntPtr Window; }
+    [DllImport("user32")] public static extern bool RegisterRawInputDevices(ref RAWDEVICE device, int count, int size);
+    [DllImport("user32")] public static extern int GetRawInputData(IntPtr input, int what, [Out] byte[] data, ref int size, int header);
+    [DllImport("user32")] public static extern int GetMessageTime();
+    [DllImport("user32")] public static extern int GetMessagePos();
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BLEND { public byte Operation, Flags, Alpha, Format; }
+    [DllImport("user32")] public static extern bool UpdateLayeredWindow(IntPtr window, IntPtr screen, ref POINT at, ref POINT size, IntPtr picture, ref POINT from, int key, ref BLEND blend, int flags);
+    [DllImport("gdi32")] public static extern IntPtr CreateCompatibleDC(IntPtr like);
+    [DllImport("gdi32")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr thing);
+    [DllImport("gdi32")] public static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32")] public static extern bool DeleteObject(IntPtr thing);
 
+    public const int WM_INPUT = 0xFF, WM_TOUCH = 0x8008, WM_SIDEWAYS = 0x8009, WM_BACK = 0x800A, WM_PRESS = 0x800B, WM_TURN = 0x800C, WM_ASK = 0x800D;
     public const int WM_CLOSE = 0x10, WM_DISPLAYCHANGE = 0x7E, WM_SCREEN_OFF = 0x8001, WM_SHOW_WINDOW = 0x8002, WM_TOP = 0x8003, WM_BUTTONS = 0x8004, WM_CLOCK = 0x8005, WM_SIGNS = 0x8006, WM_LANGUAGE = 0x8007;
     public const int WS_CAPTION = 0xC00000, WS_THICKFRAME = 0x40000, WS_MINIMIZE = 0x20000000, WS_MAXIMIZE = 0x1000000, WS_CHILD = 0x40000000;
 }
@@ -231,6 +254,42 @@ static class Settings
     {
         get { return Equals(Registry.GetValue(Key, "Instead", 0), 1); }
         set { Registry.SetValue(Key, "Instead", value ? 1 : 0, RegistryValueKind.DWord); }
+    }
+
+    public static bool Sideways  // the buttons go away while a program fills a screen that lies on its side
+    {
+        get { return !Equals(Registry.GetValue(Key, "Sideways", 1), 0); }
+        set { Registry.SetValue(Key, "Sideways", value ? 1 : 0, RegistryValueKind.DWord); }
+    }
+
+    public static bool BackRight  // of home, where the open windows are otherwise
+    {
+        get { return Equals(Registry.GetValue(Key, "BackRight", 0), 1); }
+        set { Registry.SetValue(Key, "BackRight", value ? 1 : 0, RegistryValueKind.DWord); }
+    }
+
+    public static bool Press  // a button lights up when it is pressed
+    {
+        get { return !Equals(Registry.GetValue(Key, "Press", 1), 0); }
+        set { Registry.SetValue(Key, "Press", value ? 1 : 0, RegistryValueKind.DWord); }
+    }
+
+    public static bool TurnButton
+    {
+        get { return !Equals(Registry.GetValue(Key, "TurnButton", 1), 0); }
+        set { Registry.SetValue(Key, "TurnButton", value ? 1 : 0, RegistryValueKind.DWord); }
+    }
+
+    public static bool Ask  // which settings, at the button for the menu
+    {
+        get { return !Equals(Registry.GetValue(Key, "Ask", 1), 0); }
+        set { Registry.SetValue(Key, "Ask", value ? 1 : 0, RegistryValueKind.DWord); }
+    }
+
+    public static bool Touch  // a circle where a finger tapped
+    {
+        get { return !Equals(Registry.GetValue(Key, "Touch", 1), 0); }
+        set { Registry.SetValue(Key, "Touch", value ? 1 : 0, RegistryValueKind.DWord); }
     }
 
     public static bool? English  // what the windows speak; nothing if it was never said
@@ -547,22 +606,42 @@ sealed class Installer : Dialog
     }
 }
 
+// How to have the desktop turn with the phone, or stay as it is: PocketNT does that, and only its own menu can tell it to. A program in a window
+// of its own is an app of Android's for that, with Android's own lock.
+sealed class Turning : Dialog
+{
+    public Turning() : base(Words.Of("قلب الشاشة وقفلها", "Turn or lock the screen"), 360, 384)
+    {
+        Label what = new Label();
+        Button go = new Button(), close = new Button();
+        Put(what, Words.Of("افتحوا القائمة، ثم «العرض»، واختاروا من «اتجاه سطح المكتب»، ثم «تطبيق»:\n\n«حسب وضعية الهاتف»: تنقلب مع الجوال.\n\n«أفقي»: قفل بالعرض، وما تنقلب لو وقّفتوا الجوال.\n\n«عمودي»: قفل بالطول.\n\nأو لبرنامج واحد، مثل فيديو: افتحوه، ومن القائمة اختاروا «نافذة مستقلة». وقفل أندرويد يمشي عليها.",
+            "Open the menu, then Display. Choose under \"How the desktop lies\", then Apply:\n\n\"As the phone is held\": it turns with the phone.\n\n\"Landscape\": locked on its side, also when you hold the phone upright.\n\n\"Portrait\": locked upright.\n\nOr for one program, such as a video: open it and choose \"Window of its own\" in the menu. Android's own lock works for that."), 20, 14, 320, 304);
+        Put(go, Words.Of("فتح القائمة", "Open the menu"), 190, 326, 150, 42);
+        Put(close, Words.Of("إغلاق", "Close"), 20, 326, 150, 42);
+        go.Click += delegate { PocketNT.ShowMenu(); };
+        close.Click += delegate { Close(); };
+        AcceptButton = go;
+        CancelButton = close;
+    }
+}
+
 sealed class Panel : Dialog
 {
     private readonly Keeper keeper;
+    private readonly CheckBox turnBox = new CheckBox(), askBox = new CheckBox(), pressBox = new CheckBox(), sidewaysBox = new CheckBox(), touchBox = new CheckBox();
     private readonly CheckBox screenOffBox = new CheckBox(), topBox = new CheckBox(), clockBox = new CheckBox(), signsBox = new CheckBox(), buttonsBox = new CheckBox();
     // Not checked by a click but by what the keeper does then; those of one window would otherwise all be one choice.
-    private readonly RadioButton right = Choice(), left = Choice(), above = Choice(), instead = Choice();
+    private readonly RadioButton right = Choice(), left = Choice(), above = Choice(), instead = Choice(), backLeft = Choice(), backRight = Choice();
     private readonly Button lower = new Button(), higher = new Button(), larger = new Button(), smaller = new Button();
     private readonly Label amount = new Label(), size = new Label();
 
     private static RadioButton Choice() { return new RadioButton { AutoCheck = false }; }
 
-    public Panel(Keeper keeper) : base(Setup.Name, 360, 582)
+    public Panel(Keeper keeper) : base(Setup.Name, 360, 818)
     {
         this.keeper = keeper;
         Label about = new Label();
-        Button close = new Button(), stop = new Button(), other = new Button();
+        Button close = new Button(), stop = new Button(), other = new Button(), turn = new Button();
         Put(topBox, Words.Of("قفل مكان الكاميرا بخط أسود", "Black bar at the camera"), 20, 12, 320, 36);
         Put(lower, Words.Of("أعرض", "Taller"), 240, 50, 100, 42);
         Put(amount, "", 130, 50, 100, 42);
@@ -578,11 +657,20 @@ sealed class Panel : Dialog
         Put(larger, Words.Of("أكبر", "Larger"), 240, 298, 100, 42);
         Put(size, "", 130, 298, 100, 42);
         Put(smaller, Words.Of("أصغر", "Smaller"), 20, 298, 100, 42);
-        Put(screenOffBox, Words.Of("متابعة العمل والشاشة مطفأة", "Keep working with the screen off"), 20, 348, 320, 36);
-        Put(about, Words.Of("يستهلك البطارية أكثر. أوقفوه إذا ما عندكم شغل يكمّل والشاشة مطفأة.", "Uses more battery. Turn it off when nothing has to go on while the screen is off."), 20, 388, 320, 68);
-        Put(other, Words.Other, 20, 470, 320, 42);
-        Put(close, Words.Of("تم", "Done"), 210, 522, 130, 42);
-        Put(stop, Words.Of("إيقاف البرنامج", "Stop WindowKeeper"), 20, 522, 180, 42);
+        Put(backRight, Words.Of("الرجوع يمين", "Back at right"), Words.English ? 34 : 180, 344, 136, 36);
+        Put(backLeft, Words.Of("الرجوع يسار", "Back at left"), Words.English ? 180 : 34, 344, 136, 36);
+        Put(pressBox, Words.Of("تأثير عند ضغط الأزرار", "Buttons light up when pressed"), 20, 384, 320, 36);
+        Put(turnBox, Words.Of("زر قلب الشاشة", "Button to turn the screen"), 20, 424, 320, 36);
+        Put(askBox, Words.Of("زر القائمة يعطي خيارين", "Menu button offers both settings"), 20, 464, 320, 36);
+        Put(sidewaysBox, Words.Of("إخفاء الأزرار مع الفيديو بالعرض", "Hide buttons for sideways video"), 20, 504, 320, 36);
+        Put(touchBox, Words.Of("دائرة مكان كل لمسة", "Circle where you tap"), 20, 544, 320, 36);
+        Put(screenOffBox, Words.Of("متابعة العمل والشاشة مطفأة", "Keep working with the screen off"), 20, 588, 320, 36);
+        Put(about, Words.Of("يستهلك البطارية أكثر. أوقفوه إذا ما عندكم شغل يكمّل والشاشة مطفأة.", "Uses more battery. Turn it off when nothing has to go on while the screen is off."), 20, 628, 320, 68);
+        Put(turn, Words.Of("قلب الشاشة", "Turn the screen"), 190, 706, 150, 42);
+        Put(other, Words.Other, 20, 706, 150, 42);
+        Put(close, Words.Of("تم", "Done"), 210, 758, 130, 42);
+        Put(stop, Words.Of("إيقاف البرنامج", "Stop WindowKeeper"), 20, 758, 180, 42);
+        turn.Enabled = PocketNT.Here;
         amount.TextAlign = size.TextAlign = ContentAlignment.MiddleCenter;
         about.ForeColor = SystemColors.GrayText;
         Match();
@@ -598,13 +686,21 @@ sealed class Panel : Dialog
         instead.Click += delegate { keeper.SetInstead(true); };
         larger.Click += delegate { keeper.SetButtons(true, keeper.ButtonSize + 10); };
         smaller.Click += delegate { keeper.SetButtons(true, keeper.ButtonSize - 10); };
+        backLeft.Click += delegate { keeper.SetBack(false); };
+        backRight.Click += delegate { keeper.SetBack(true); };
+        pressBox.CheckedChanged += delegate { keeper.SetPress(pressBox.Checked); };
+        sidewaysBox.CheckedChanged += delegate { keeper.SetSideways(sidewaysBox.Checked); };
+        touchBox.CheckedChanged += delegate { keeper.SetTouch(touchBox.Checked); };
+        turnBox.CheckedChanged += delegate { keeper.SetTurnButton(turnBox.Checked); };
+        askBox.CheckedChanged += delegate { keeper.SetAsk(askBox.Checked); };
+        turn.Click += delegate { keeper.ShowTurning(); };
         screenOffBox.CheckedChanged += delegate { keeper.SetScreenOff(screenOffBox.Checked); };
         close.Click += delegate { Close(); };
         stop.Click += delegate { keeper.End(); };
         other.Click += delegate { Native.PostMessage(keeper.Handle, Native.WM_LANGUAGE, new IntPtr(Words.English ? 0 : 1), IntPtr.Zero); };  // this window goes then
         AcceptButton = CancelButton = close;
         // On its side the screen may be too low for all of it.
-        int room = Keeper.WorkArea().Height - (Height - ClientSize.Height);
+        int room = Keeper.WorkArea().Height - SizeFromClientSize(Size.Empty).Height;  // not by Height: Windows Forms cuts that to the screen's
         if (ClientSize.Height <= room) return;
         AutoScroll = true;
         AutoScrollMargin = new Size(0, close.Height / 3);
@@ -621,7 +717,15 @@ sealed class Panel : Dialog
         right.Enabled = left.Enabled = keeper.TopFree && (keeper.ClockOn || keeper.SignsOn);
         left.Checked = keeper.ClockLeft;
         right.Checked = !keeper.ClockLeft;
-        buttonsBox.Checked = larger.Enabled = smaller.Enabled = above.Enabled = instead.Enabled = keeper.ButtonsOn;
+        buttonsBox.Checked = larger.Enabled = smaller.Enabled = above.Enabled = instead.Enabled = sidewaysBox.Enabled = pressBox.Enabled = backLeft.Enabled = backRight.Enabled = keeper.ButtonsOn;
+        backRight.Checked = keeper.BackRight;
+        backLeft.Checked = !keeper.BackRight;
+        pressBox.Checked = keeper.PressOn;
+        turnBox.Enabled = askBox.Enabled = keeper.ButtonsOn && PocketNT.Here;
+        turnBox.Checked = keeper.TurnButton;
+        askBox.Checked = keeper.AskOn;
+        sidewaysBox.Checked = keeper.Sideways;
+        touchBox.Checked = keeper.TouchOn;
         instead.Checked = keeper.Instead;
         above.Checked = !keeper.Instead;
         size.Text = keeper.ButtonSize + "%";
@@ -968,23 +1072,149 @@ sealed class Cap : Bar
     }
 }
 
+// How strong the sign of a press still is. PocketNT tells Windows of a finger's tap when it is over, and as down and up at once: what only looks
+// pressed until the button comes up is never seen. So this begins with the tap, stays for a moment, and fades.
+sealed class Fading
+{
+    private const int Stays = 120, Goes = 280;  // milliseconds
+    private readonly System.Diagnostics.Stopwatch since = new System.Diagnostics.Stopwatch();
+    private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+
+    public Fading(Action step)
+    {
+        timer.Interval = 30;
+        timer.Tick += delegate
+        {
+            if (Strength == 0) timer.Stop();
+            step();
+        };
+    }
+
+    public float Strength { get { return since.IsRunning ? Math.Max(0, Math.Min(1, 1 - (since.ElapsedMilliseconds - Stays) / (float)Goes)) : 0; } }
+
+    public void Begin()
+    {
+        since.Restart();
+        timer.Start();
+    }
+
+    public void End()
+    {
+        timer.Dispose();
+    }
+}
+
+// The circle where a finger tapped. Every tap goes through it to what is below.
+sealed class Touch : Bar
+{
+    private readonly Fading fading;
+    private IntPtr dc, picture, before;
+    private Native.POINT at, size;
+
+    public Touch() : base("WindowKeeper touch")
+    {
+        fading = new Fading(Look);
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            CreateParams p = base.CreateParams;
+            p.ExStyle |= 0x80000 /*WS_EX_LAYERED*/ | 0x20 /*WS_EX_TRANSPARENT*/;
+            return p;
+        }
+    }
+
+    // Seen on what is light and on what is dark.
+    private void Draw()
+    {
+        using (Graphics screen = Graphics.FromHwnd(IntPtr.Zero)) size.X = size.Y = (int)(54 * screen.DpiX / 96);
+        using (Bitmap b = new Bitmap(size.X, size.Y, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+        {
+            float line = size.X / 22f, edge = line * 1.5f, wide = size.X - 2 * edge;
+            using (Graphics g = Graphics.FromImage(b))
+            using (Brush inside = new SolidBrush(Color.FromArgb(110, 0, 120, 215)))
+            using (Pen dark = new Pen(Color.FromArgb(120, 0, 50, 100), line * 2))
+            using (Pen light = new Pen(Color.FromArgb(235, 255, 255, 255), line))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.FillEllipse(inside, edge, edge, wide, wide);
+                g.DrawEllipse(dark, edge, edge, wide, wide);
+                g.DrawEllipse(light, edge, edge, wide, wide);
+            }
+            picture = b.GetHbitmap(Color.FromArgb(0));
+        }
+        dc = Native.CreateCompatibleDC(IntPtr.Zero);
+        before = Native.SelectObject(dc, picture);
+    }
+
+    public void Tap(Point p)
+    {
+        if (dc == IntPtr.Zero) Draw();
+        at = new Native.POINT { X = p.X - size.X / 2, Y = p.Y - size.Y / 2 };
+        fading.Begin();
+        Cover(new Rectangle(at.X, at.Y, size.X, size.Y));
+        Look();
+        Raise();
+    }
+
+    private void Look()
+    {
+        float strength = fading.Strength;
+        if (strength == 0)
+        {
+            Hide();
+            return;
+        }
+        Native.POINT from = new Native.POINT();
+        Native.BLEND blend = new Native.BLEND { Alpha = (byte)(255 * strength), Format = 1 /*AC_SRC_ALPHA*/ };
+        Native.UpdateLayeredWindow(Handle, IntPtr.Zero, ref at, ref size, dc, ref from, 0, ref blend, 2 /*ULW_ALPHA*/);
+    }
+
+    protected override void Dispose(bool all)
+    {
+        if (all) fading.End();
+        if (dc != IntPtr.Zero)
+        {
+            Native.SelectObject(dc, before);
+            Native.DeleteDC(dc);
+            Native.DeleteObject(picture);
+            dc = IntPtr.Zero;
+        }
+        base.Dispose(all);
+    }
+}
+
 // Back, home and the open windows. What they do are keys, so it happens to the window in front.
 sealed class Buttons : Bar
 {
-    private const int Escape = 0x1B, Tab = 9, Left_ = 0x25, Alt = 0x12, Win = 0x5B, Control_ = 0x11, Shift_ = 0x10, Arrow = 3, Menu_ = 4, Gear = 5, Start = 6, Info = 7;
-    private readonly Action changed, settings;
-    private Color line, sign, faint, under, accent;
+    private readonly Fading fading;
+    private int tapped = -1;  // the one that shows it
+    private const int Escape = 0x1B, Tab = 9, Left_ = 0x25, Alt = 0x12, Win = 0x5B, Control_ = 0x11, Shift_ = 0x10, Arrow = 3, Menu_ = 4, Gear = 5, Start = 6, Info = 7, Turn = 8;
+    private readonly Action changed, settings, turning;
+    private Color line, sign, faint, strong, accent;
     private int pressed = -1;
     private bool? light;
     private bool instead, clock, signs;  // the last two only where there is no bar at the camera for them
+    private bool backRight, lights, turns, asks;
     public bool Away { get; private set; }  // only the handle is there
+    public bool Aside { get; private set; }  // that is so for a program with the whole screen, and only as long as it has that
 
-    public Buttons(Action changed, Action settings) : base("WindowKeeper buttons")
+    public Buttons(Action changed, Action settings, Action turning) : base("WindowKeeper buttons")
     {
+        this.turning = turning;
         this.changed = changed;
         this.settings = settings;
         DoubleBuffered = ResizeRedraw = true;
+        fading = new Fading(DrawTapped);
         MatchTheme();
+    }
+
+    protected override void Dispose(bool all)
+    {
+        if (all) fading.End();
+        base.Dispose(all);
     }
 
     // With the lower edge of what they are for; row is their height, handle that of the handle, which is as large with any of them.
@@ -1005,6 +1235,16 @@ sealed class Buttons : Bar
         Invalidate();
     }
 
+    public void Does(bool backRight, bool lights, bool turns, bool asks)
+    {
+        if (backRight == this.backRight && lights == this.lights && turns == this.turns && asks == this.asks) return;
+        this.turns = turns && PocketNT.Here;
+        this.asks = asks;
+        this.backRight = backRight;
+        this.lights = lights;
+        Invalidate();
+    }
+
     public void MatchTheme()  // as PocketNT's taskbar
     {
         bool now = Equals(Registry.GetValue(@"HKEY_CURRENT_USER\Software\PocketNT\Shell", "Theme", null), "light");
@@ -1012,7 +1252,7 @@ sealed class Buttons : Bar
         light = now;
         BackColor = now ? Color.FromArgb(243, 243, 243) : Color.FromArgb(28, 28, 28);
         line = now ? Color.FromArgb(200, 200, 200) : Color.FromArgb(66, 66, 66);
-        under = now ? Color.FromArgb(212, 212, 212) : Color.FromArgb(66, 66, 66);
+        strong = now ? Color.FromArgb(140, 198, 250) : Color.FromArgb(0, 103, 192);
         sign = now ? Color.FromArgb(27, 27, 27) : Color.FromArgb(242, 242, 242);
         faint = now ? Color.FromArgb(96, 96, 96) : Color.FromArgb(160, 160, 160);
         accent = now ? Color.FromArgb(0, 103, 192) : Color.FromArgb(76, 194, 255);
@@ -1022,28 +1262,62 @@ sealed class Buttons : Bar
     private void PutAway(bool away)
     {
         Away = away;
+        Aside = false;
         changed();
         Invalidate();
     }
 
-    // Home is in the middle, with back and the open windows beside it. The settings and the arrow are at the right end; at the left one is Start, if
-    // they are in the taskbar's place, and the menu.
+    // Once when a program begins to fill the screen, and once when it no longer does: in between the handle brings them back as ever.
+    private bool filled;
+    public void StepAside(bool fills)
+    {
+        if (fills == filled) return;
+        filled = fills;
+        if (fills ? Away : !Aside) return;
+        Away = Aside = fills;
+        Invalidate();
+    }
+
+    private void Tapped(int button)
+    {
+        if (!lights) return;
+        if (tapped >= 0) DrawTapped();  // that one shows it no longer
+        tapped = button;
+        fading.Begin();
+        DrawTapped();
+        Update();  // before what the button does, which may take a moment
+    }
+
+    private void DrawTapped()
+    {
+        if (tapped < 0) return;
+        if (Away || tapped == Info) Invalidate();
+        else Invalidate(new Rectangle((int)Middle(tapped) - Height, 0, 2 * Height, Height));
+    }
+
+    private Color Shade(Color from, Color to, float part)
+    {
+        return Color.FromArgb((int)(from.R + (to.R - from.R) * part), (int)(from.G + (to.G - from.G) * part), (int)(from.B + (to.B - from.B) * part));
+    }
+
+    // Home is in the middle, with back and the open windows beside it. Turning, or else the settings, and the arrow are at the right end; at the left
+    // one is Start, if they are in the taskbar's place, and the menu, with an arrow where it offers these settings, too.
     private int Side { get { return Math.Min(instead ? Height : Height * 5 / 4, Width / 8); } }
     private float Third { get { return Math.Min((Width - 4 * Side) / 3f, 5 * Height); } }
     private float Middle(int button)
     {
         if (button == Arrow) return Width - Side / 2f;
-        if (button == Gear) return Width - Side * 1.5f;
+        if (button == Gear || button == Turn) return Width - Side * 1.5f;
         if (button == Start) return Side / 2f;
         if (button == Menu_) return instead ? Side * 1.5f : Side / 2f;
-        return Width / 2f + (button - 1) * Third;
+        return Width / 2f + (backRight ? 1 - button : button - 1) * Third;
     }
 
     private RectangleF InfoRoom  // empty if there is not enough
     {
         get
         {
-            float from = Middle(2) + Height, to = Width - 2 * Side - Height * 0.1f;
+            float from = Width / 2f + Third + Height, to = Width - 2 * Side - Height * 0.1f;
             return instead && (clock || signs) && to - from > 3 * Height ? new RectangleF(from, 0, to - from, Height) : RectangleF.Empty;
         }
     }
@@ -1052,10 +1326,11 @@ sealed class Buttons : Bar
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        float h = Height, y = h / 2, r = h * 0.2f;
-        using (Pen pen = new Pen(sign, Away ? h / 7 : h / 22))
+        float h = Height, y = h / 2, r = h * 0.2f, still = fading.Strength;
+        using (Pen pen = new Pen(Away ? Shade(sign, accent, pressed >= 0 && lights ? 1 : still) : sign, Away ? h / 7 : h / 22))
         using (Pen edge = new Pen(line))
-        using (Brush round = new SolidBrush(under))
+        using (Brush held = new SolidBrush(strong))
+        using (Brush fades = new SolidBrush(Shade(BackColor, strong, still)))
         using (Brush blue = new SolidBrush(accent))
         {
             pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
@@ -1066,16 +1341,21 @@ sealed class Buttons : Bar
                 return;
             }
             g.DrawLine(edge, 0, 0, Width, 0);
-            for (int i = 0; i <= Start; ++i)
+            for (int i = 0; i <= Turn; ++i)
             {
-                if ((i == Menu_ && !PocketNT.Here) || (i == Start && !instead)) continue;
+                if (i == Info || i == (turns ? Gear : Turn) || (i == Menu_ && !PocketNT.Here) || (i == Start && !instead)) continue;
                 float x = Middle(i);
-                if (i == pressed) g.FillEllipse(round, x - y + 2, 2, h - 4, h - 4);
+                if ((i == pressed && lights) || (i == tapped && still > 0)) g.FillEllipse(i == pressed ? held : fades, x - y + 2, 2, h - 4, h - 4);
                 if (i == 0) g.DrawPolygon(pen, new PointF[] { new PointF(x - r, y), new PointF(x + r * 0.75f, y - r), new PointF(x + r * 0.75f, y + r) });
                 if (i == 1) g.DrawEllipse(pen, x - r, y - r, 2 * r, 2 * r);
                 if (i == 2) g.DrawRectangle(pen, x - r * 0.9f, y - r * 0.9f, 1.8f * r, 1.8f * r);
                 if (i == Menu_)
-                    for (int k = -1; k <= 1; ++k) g.DrawLine(pen, x - r * 0.9f, y + k * r * 0.7f, x + r * 0.9f, y + k * r * 0.7f);
+                {
+                    float at = asks ? x - r * 0.45f : x, up = x + r * 1.2f;
+                    for (int k = -1; k <= 1; ++k) g.DrawLine(pen, at - r * 0.9f, y + k * r * 0.7f, at + r * 0.9f, y + k * r * 0.7f);
+                    if (asks) g.DrawLines(pen, new PointF[] { new PointF(up - r * 0.4f, y + r * 0.2f), new PointF(up, y - r * 0.2f), new PointF(up + r * 0.4f, y + r * 0.2f) });
+                }
+                if (i == Turn) DrawTurn(g, pen, x, y, r);
                 if (i == Arrow) g.DrawLines(pen, new PointF[] { new PointF(x - r * 0.8f, y - r * 0.4f), new PointF(x, y + r * 0.4f), new PointF(x + r * 0.8f, y - r * 0.4f) });
                 if (i == Gear)
                 {
@@ -1091,19 +1371,40 @@ sealed class Buttons : Bar
             }
         }
         RectangleF room = InfoRoom;
-        if (!room.IsEmpty) Status.Draw(g, room, true, clock, signs, Math.Min(h * 0.4f, 13 * g.DpiX / 96), sign, faint);
+        if (room.IsEmpty) return;
+        float lit = pressed == Info && lights ? 1 : tapped == Info ? still : 0;
+        Status.Draw(g, room, true, clock, signs, Math.Min(h * 0.4f, 13 * g.DpiX / 96), Shade(sign, accent, lit), Shade(faint, accent, lit));
+    }
+
+    // A phone between upright and on its side, with an arrow at two of its corners.
+    private static void DrawTurn(Graphics g, Pen pen, float x, float y, float r)
+    {
+        System.Drawing.Drawing2D.GraphicsState before = g.Save();
+        g.TranslateTransform(x, y);
+        g.RotateTransform(-45);
+        g.DrawRectangle(pen, -r * 0.5f, -r * 0.95f, r, r * 1.9f);
+        for (int i = 0; i < 2; ++i)
+        {
+            float far = r * 1.3f, tip = r * 0.35f;
+            g.DrawArc(pen, -far, -far, 2 * far, 2 * far, 15, 60);  // which is below the phone, to the right
+            float a = (float)(Math.PI * 15 / 180), ax = far * (float)Math.Cos(a), ay = far * (float)Math.Sin(a);
+            g.DrawLines(pen, new PointF[] { new PointF(ax - tip, ay + tip * 0.5f), new PointF(ax, ay), new PointF(ax + tip * 0.5f, ay + tip) });
+            g.RotateTransform(180);
+        }
+        g.Restore(before);
     }
 
     private int At(Point p)
     {
         if (!ClientRectangle.Contains(p)) return -1;
         if (Away || p.X >= Width - Side) return Arrow;
-        if (p.X >= Width - 2 * Side) return Gear;
+        if (p.X >= Width - 2 * Side) return turns ? Turn : Gear;
         if (instead && p.X < Side) return Start;
         if (p.X < (instead ? 2 * Side : Side) && PocketNT.Here) return Menu_;
         RectangleF room = InfoRoom;
         if (!room.IsEmpty && p.X >= room.Left) return Info;
-        return Math.Max(0, Math.Min(2, (int)Math.Floor((p.X - Width / 2f) / Third + 1.5f)));
+        int at = Math.Max(0, Math.Min(2, (int)Math.Floor((p.X - Width / 2f) / Third + 1.5f)));
+        return backRight ? 2 - at : at;
     }
 
     private void Press(int button)
@@ -1120,14 +1421,16 @@ sealed class Buttons : Bar
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
-        int button = pressed;
+        int button = pressed, here = At(e.Location);
         Press(-1);
-        if (e.Button == MouseButtons.Right)  // a long press in PocketNT
+        if (e.Button == MouseButtons.Right && (here == Menu_ || here == Start))  // a long press in PocketNT
         {
-            if (At(e.Location) == Menu_) settings();
-            if (At(e.Location) == Start) Options();
+            Tapped(here);
+            if (here == Menu_) settings();
+            else Options();
         }
-        if (button < 0 || At(e.Location) != button) return;
+        if (button < 0 || here != button) return;
+        Tapped(button);
         if (button == Arrow)
         {
             PutAway(!Away);
@@ -1135,7 +1438,13 @@ sealed class Buttons : Bar
         }
         if (button == Menu_)
         {
-            PocketNT.ShowMenu();
+            if (asks) Choose();
+            else PocketNT.ShowMenu();
+            return;
+        }
+        if (button == Turn)
+        {
+            turning();
             return;
         }
         if (button == Start)
@@ -1160,20 +1469,39 @@ sealed class Buttons : Bar
         if (!Capture) Press(-1);
     }
 
-    // What the taskbar has besides, and the two menus.
+    // The two menus.
+    private static IntPtr Both()
+    {
+        IntPtr menu = Native.CreatePopupMenu();
+        if (PocketNT.Here) Native.AppendMenu(menu, 0, new IntPtr(1), Words.Of("إعدادات PocketNT", "PocketNT settings"));
+        Native.AppendMenu(menu, 0, new IntPtr(2), Words.Of("إعدادات WindowKeeper", "WindowKeeper settings"));
+        return menu;
+    }
+
+    private void Choose()
+    {
+        Offer(Both(), Left + (int)(Middle(Menu_) - Side / 2f));
+    }
+
+    // Those and what the taskbar has besides.
     private void Options()
     {
-        const int Separator = 0x800, ReturnCommand = 0x100, Above = 0x20, ReadsFromRight = 0x8000, MenuFromRight = 8;
-        IntPtr before = Native.GetForegroundWindow(), menu = Native.CreatePopupMenu();
-        if (PocketNT.Here) Native.AppendMenu(menu, 0, new IntPtr(1), Words.Of("قائمة PocketNT", "PocketNT menu"));
-        Native.AppendMenu(menu, 0, new IntPtr(2), Words.Of("إعدادات WindowKeeper", "WindowKeeper settings"));
+        const int Separator = 0x800;
+        IntPtr menu = Both();
         Native.AppendMenu(menu, Separator, IntPtr.Zero, null);
         Native.AppendMenu(menu, 0, new IntPtr(3), Words.Of("الإشعارات", "Notifications"));
         Native.AppendMenu(menu, 0, new IntPtr(4), Words.Of("مستكشف الملفات", "File Explorer"));
         Native.AppendMenu(menu, 0, new IntPtr(5), Words.Of("إدارة المهام", "Task Manager"));
         Native.AppendMenu(menu, 0, new IntPtr(6), Words.Of("تشغيل برنامج", "Run"));
+        Offer(menu, Left);
+    }
+
+    private void Offer(IntPtr menu, int x)
+    {
+        const int ReturnCommand = 0x100, Above = 0x20, ReadsFromRight = 0x8000, MenuFromRight = 8;
+        IntPtr before = Native.GetForegroundWindow();
         Native.SetForegroundWindow(Handle);  // else a tap elsewhere would not close it
-        int chosen = Native.TrackPopupMenu(menu, ReturnCommand | Above | (Words.English ? 0 : ReadsFromRight | MenuFromRight), Left, Top, 0, Handle, IntPtr.Zero);
+        int chosen = Native.TrackPopupMenu(menu, ReturnCommand | Above | (Words.English ? 0 : ReadsFromRight | MenuFromRight), x, Top, 0, Handle, IntPtr.Zero);
         Native.DestroyMenu(menu);
         if (Native.GetForegroundWindow() == Handle && Native.IsWindowVisible(before)) Native.SetForegroundWindow(before);
         if (chosen == 1) PocketNT.ShowMenu();
@@ -1237,7 +1565,19 @@ sealed class Keeper : NativeWindow
     public bool ButtonsOn { get; private set; }
     public bool Instead { get; private set; }  // of the taskbar
     public int ButtonSize { get; private set; }
-    private readonly System.Windows.Forms.Timer look = new System.Windows.Forms.Timer();
+    public bool Sideways { get; private set; }  // the buttons step aside there
+    public bool TouchOn { get; private set; }
+    public bool BackRight { get; private set; }
+    public bool PressOn { get; private set; }
+    public bool TurnButton { get; private set; }
+    public bool AskOn { get; private set; }
+    private Turning how;
+    private readonly Touch touch = new Touch();
+    private readonly byte[] input = new byte[64];  // RAWINPUT
+    private Point downAt;
+    private int downTime;
+    private readonly System.Windows.Forms.Timer look = new System.Windows.Forms.Timer(), sweep = new System.Windows.Forms.Timer();
+    private int sweeps;
     private IntPtr front, corrected;         // the window in front, and the last one that was put back
     private Rectangle frontAt, correctedAt;  // where they were
     private readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer();
@@ -1258,12 +1598,20 @@ sealed class Keeper : NativeWindow
         Instead = Settings.Instead;
         ButtonSize = Settings.ButtonSize(Instead);
         ScreenOff = Settings.ScreenOff;
+        Sideways = Settings.Sideways;
+        TouchOn = Settings.Touch;
+        BackRight = Settings.BackRight;
+        PressOn = Settings.Press;
+        TurnButton = Settings.TurnButton;
+        AskOn = Settings.Ask;
         topSet = Settings.TakenTop;
         bottomSet = Settings.TakenBottom;
         bar = new TopBar(ShowPanel);
-        buttons = new Buttons(KeepEdges, ShowPanel);
+        buttons = new Buttons(KeepEdges, ShowPanel, ShowTurning);
+        buttons.Does(BackRight, PressOn, TurnButton, AskOn);
         // Not message-only: those are not told of a new screen size.
         CreateHandle(new CreateParams { Caption = Title, Style = unchecked((int)0x80000000), ExStyle = 0x80 });
+        if (TouchOn) Listen(true);
         settle.Interval = 500;  // programs place their own windows first
         settle.Tick += delegate
         {
@@ -1276,11 +1624,19 @@ sealed class Keeper : NativeWindow
             Fit(before, 0);
         };
 
+        sweep.Interval = 120;
+        sweep.Tick += delegate
+        {
+            if (--sweeps <= 0) sweep.Stop();
+            HideMinimized();
+        };
+
         look.Interval = 1000;
         look.Tick += delegate
         {
             KeepEdges();  // PocketNT's taskbar takes it back when the screen or its colours change
             KeepFront();
+            HideMinimized();
         };
         look.Start();
         LookAtStatus(true);
@@ -1372,10 +1728,86 @@ sealed class Keeper : NativeWindow
         if (panel != null) panel.Match();
     }
 
+    public void SetSideways(bool on)
+    {
+        if (on == Sideways) return;
+        Settings.Sideways = Sideways = on;
+        KeepEdges();
+        if (panel != null) panel.Match();
+    }
+
+    public void SetBack(bool right)
+    {
+        if (right == BackRight) return;
+        Settings.BackRight = BackRight = right;
+        TellButtons();
+    }
+
+    public void SetPress(bool on)
+    {
+        if (on == PressOn) return;
+        Settings.Press = PressOn = on;
+        TellButtons();
+    }
+
+    public void SetTurnButton(bool on)
+    {
+        if (on == TurnButton) return;
+        Settings.TurnButton = TurnButton = on;
+        TellButtons();
+    }
+
+    public void SetAsk(bool on)
+    {
+        if (on == AskOn) return;
+        Settings.Ask = AskOn = on;
+        TellButtons();
+    }
+
+    private void TellButtons()
+    {
+        buttons.Does(BackRight, PressOn, TurnButton, AskOn);
+        if (panel != null) panel.Match();
+    }
+
+    public void SetTouch(bool on)
+    {
+        if (on == TouchOn) return;
+        Settings.Touch = TouchOn = on;
+        Listen(on);
+        if (panel != null) panel.Match();
+    }
+
+    // To what the pointer does anywhere. It comes besides the usual way of those messages, so that nothing waits for it.
+    private void Listen(bool on)
+    {
+        const int Sink = 0x100, Remove = 1;
+        Native.RAWDEVICE mouse = new Native.RAWDEVICE { Page = 1, Usage = 2, Flags = on ? Sink : Remove, Window = on ? Handle : IntPtr.Zero };
+        if (!Native.RegisterRawInputDevices(ref mouse, 1, Marshal.SizeOf(mouse))) Log.Add("no word of what the pointer does");
+    }
+
+    // A finger's tap, or its long press, is down and up at once; what a mouse does takes longer.
+    private void Feel(IntPtr handle)
+    {
+        const int Down = 1 | 4, Up = 2 | 8, AtOnce = 25;
+        int header = 8 + 2 * IntPtr.Size, size = input.Length;
+        if (Native.GetRawInputData(handle, 0x10000003 /*RID_INPUT*/, input, ref size, header) <= 0) return;
+        int buttons = BitConverter.ToUInt16(input, header + 4), now = Native.GetMessageTime();
+        if ((buttons & Down) != 0)
+        {
+            int at = Native.GetMessagePos();
+            downAt = new Point((short)at, (short)(at >> 16));
+            downTime = now;
+        }
+        if ((buttons & Up) == 0 || now - downTime > AtOnce) return;
+        if (!this.buttons.Visible || !this.buttons.Bounds.Contains(downAt)) touch.Tap(downAt);  // those show it themselves
+    }
+
     private void Speak(bool english)
     {
         if (english == Words.English) return;
         Settings.English = Words.English = english;
+        if (how != null) how.Close();
         if (panel == null) return;
         Point at = panel.Location;
         panel.Close();
@@ -1401,7 +1833,8 @@ sealed class Keeper : NativeWindow
         bool instead = ButtonsOn && Instead;
         int row = ButtonsOn ? tall * ButtonSize / 100 : 0;
         buttons.MatchTheme();
-        KeepWorkArea(now, instead, buttons.Away ? 0 : row);
+        LookSideways(now);
+        KeepWorkArea(now, instead, buttons.Away && !buttons.Aside ? 0 : row);  // for a while only: the others stay as they are
         if (known)
         {
             int to = !instead ? now.Height - at.Height : buttons.Away ? now.Height : Math.Max(now.Height - at.Height, now.Height - row);
@@ -1417,6 +1850,20 @@ sealed class Keeper : NativeWindow
         buttons.Place(now.Width, shows && !instead ? taskbar.Top : now.Height, row, usual / 2);  // a program with the whole screen has no taskbar
         if (!shows || instead) buttons.Raise();
         if (topSet > before) Icons.KeepBelow(topSet, WorkArea().Bottom);
+    }
+
+    // A program that fills a screen on its side, as a video does once the phone was turned, has it without the buttons.
+    private void LookSideways(Size now)
+    {
+        bool fills = false;
+        if (Sideways && ButtonsOn && now.Width > now.Height)
+        {
+            IntPtr window = Native.GetForegroundWindow();
+            Rectangle at;
+            if (window == IntPtr.Zero || Class(window).StartsWith("Pnt", StringComparison.Ordinal)) return;  // Start, say, over that program
+            fills = !Desktop(window) && (Native.GetWindowLong(window, -16) & Native.WS_CAPTION) != Native.WS_CAPTION && Bounds(window, out at) && at.Contains(new Rectangle(Point.Empty, now));
+        }
+        buttons.StepAside(fills);
     }
 
     private void KeepWorkArea(Size now, bool instead, int row)
@@ -1446,7 +1893,7 @@ sealed class Keeper : NativeWindow
         Native.EnumWindows(delegate(IntPtr window, IntPtr data)
         {
             Rectangle at, to;
-            if (Captioned(window, Native.WS_MAXIMIZE) && Bounds(window, out at) && Misfits(window, at, work, out to)) Move(window, to);
+            if (Captioned(window, Native.WS_MAXIMIZE) && Bounds(window, out at) && !Whole(window, at) && Misfits(window, at, work, out to)) Move(window, to);
             return true;
         }, IntPtr.Zero);
     }
@@ -1458,6 +1905,21 @@ sealed class Keeper : NativeWindow
         to = Rectangle.Inflate(work, f, f);
         return Math.Abs(at.Left - to.Left) <= 2 && Math.Abs(at.Right - to.Right) <= 2 && (Math.Abs(at.Top - to.Top) > 2 || Math.Abs(at.Bottom - to.Bottom) > 2);
     }
+
+    // Whether it has all of an upright screen, which PocketNT gives to a program in a window of its own among Android's.
+    private static bool Whole(IntPtr window, Rectangle at)
+    {
+        int f = Frame(window) - 2;
+        return at.Top <= -f && at.Bottom >= Now().Height + f;
+    }
+
+    // Whether the desktop is not what is to be seen, but such a window: then even what is above everything is not found.
+    private bool Elsewhere()
+    {
+        Bar one = buttons.Visible ? (Bar)buttons : bar;
+        return one.Visible && Native.WindowFromPoint(new Native.POINT { X = one.Left + one.Width / 2, Y = one.Top + one.Height / 2 }) != one.Handle;
+    }
+
     // The window in front, wherever its program or the user has put it, but not while it is being moved.
     private void KeepFront()
     {
@@ -1475,7 +1937,7 @@ sealed class Keeper : NativeWindow
         if (!rests || !at.IntersectsWith(new Rectangle(Point.Empty, Now()))) return;
         if (!maximized) to = Place(at, WorkArea(), Frame(window), Sizable(window));
         else if (!Misfits(window, at, WorkArea(), out to)) return;
-        if (to == at || (window == corrected && at == correctedAt)) return;  // one that goes back there means it
+        if (to == at || (window == corrected && at == correctedAt) || Elsewhere()) return;  // one that goes back there means it
         corrected = window;
         correctedAt = at;
         Move(window, to);
@@ -1492,6 +1954,17 @@ sealed class Keeper : NativeWindow
         panel.Activate();
     }
 
+    public void ShowTurning()
+    {
+        if (how == null)
+        {
+            how = new Turning();
+            how.FormClosed += delegate { how.Dispose(); how = null; };
+            how.Show();
+        }
+        how.Activate();
+    }
+
     public static Size Now()
     {
         return new Size(Native.GetSystemMetrics(0), Native.GetSystemMetrics(1));
@@ -1499,10 +1972,46 @@ sealed class Keeper : NativeWindow
 
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == Native.WM_DISPLAYCHANGE || (m.Msg == 0x1A /*WM_SETTINGCHANGE*/ && m.WParam == new IntPtr(0x2F /*SPI_SETWORKAREA*/)))
+        {
+            sweeps = 25;  // three seconds
+            sweep.Start();
+        }
         if (m.Msg == Native.WM_DISPLAYCHANGE)
         {
             settle.Stop();
             settle.Start();
+        }
+        else if (m.Msg == Native.WM_INPUT) Feel(m.LParam);
+        else if (m.Msg == Native.WM_TOUCH)
+        {
+            SetTouch(m.WParam != IntPtr.Zero);
+            return;
+        }
+        else if (m.Msg == Native.WM_BACK)
+        {
+            SetBack(m.WParam != IntPtr.Zero);
+            return;
+        }
+        else if (m.Msg == Native.WM_PRESS)
+        {
+            SetPress(m.WParam != IntPtr.Zero);
+            return;
+        }
+        else if (m.Msg == Native.WM_TURN)
+        {
+            SetTurnButton(m.WParam != IntPtr.Zero);
+            return;
+        }
+        else if (m.Msg == Native.WM_ASK)
+        {
+            SetAsk(m.WParam != IntPtr.Zero);
+            return;
+        }
+        else if (m.Msg == Native.WM_SIDEWAYS)
+        {
+            SetSideways(m.WParam != IntPtr.Zero);
+            return;
         }
         else if (m.Msg == Native.WM_SCREEN_OFF)
         {
@@ -1545,11 +2054,15 @@ sealed class Keeper : NativeWindow
             settle.Dispose();
             watch.Dispose();
             look.Dispose();
+            sweep.Dispose();
             TopFree = ButtonsOn = false;
             KeepEdges();
+            if (TouchOn) Listen(false);
+            touch.Dispose();
             bar.Dispose();
             cap.Dispose();
             buttons.Dispose();
+            if (how != null) how.Close();
             if (panel != null) panel.Close();
             Silence.Play(false);
             DestroyHandle();
@@ -1597,6 +2110,22 @@ sealed class Keeper : NativeWindow
             return true;
         }, IntPtr.Zero);
         return moved;
+    }
+
+    // PocketNT 0.2.10 has minimized windows as captions behind the taskbar. But when the work area changes, as it does with every turn, Chromium (Chrome, Edge, Claude) takes its own
+    // into it, minimized or not, and PocketNT draws it there: a dark area above the taskbar. So it goes back. Where it is restored to is kept apart.
+    private static void HideMinimized()
+    {
+        const int Far = -32000, NoSize = 1, NoZOrder = 4, NoActivate = 0x10, Async = 0x4000;
+        if (Native.FindWindow("Shell_TrayWnd", null) == IntPtr.Zero) return;  // without a taskbar their captions are to be seen
+        Rectangle all = new Rectangle(Point.Empty, Now());
+        Native.EnumWindows(delegate(IntPtr window, IntPtr data)
+        {
+            Rectangle at;
+            if ((Native.GetWindowLong(window, -16) & (Native.WS_CHILD | Native.WS_MINIMIZE)) != Native.WS_MINIMIZE) return true;
+            if (Native.IsWindowVisible(window) && Bounds(window, out at) && at.IntersectsWith(all)) Native.SetWindowPos(window, IntPtr.Zero, Far, Far, 0, 0, NoSize | NoZOrder | NoActivate | Async);
+            return true;
+        }, IntPtr.Zero);
     }
 
     // Whether it is a program's window with a caption that shows, and is maximized (state: WS_MAXIMIZE) or neither that nor minimized (0).
@@ -1674,6 +2203,20 @@ static class Program
             IntPtr there = Native.FindWindow(null, Keeper.Title);
             if (there != IntPtr.Zero) return Native.PostMessage(there, Native.WM_SIGNS, new IntPtr(args[1] == "on" ? 1 : 0), IntPtr.Zero) ? 0 : 1;
             Settings.Signs = args[1] == "on";
+            return 0;
+        }
+        int message = args.Length < 2 ? 0 : args[0] == "--touch" ? Native.WM_TOUCH : args[0] == "--sideways" ? Native.WM_SIDEWAYS : args[0] == "--back" ? Native.WM_BACK : args[0] == "--press" ? Native.WM_PRESS : args[0] == "--turn" ? Native.WM_TURN : args[0] == "--ask" ? Native.WM_ASK : 0;
+        if (message != 0)
+        {
+            bool on = args[1] == "on" || args[1] == "right";
+            IntPtr there = Native.FindWindow(null, Keeper.Title);
+            if (there != IntPtr.Zero) return Native.PostMessage(there, message, new IntPtr(on ? 1 : 0), IntPtr.Zero) ? 0 : 1;
+            if (message == Native.WM_TOUCH) Settings.Touch = on;
+            if (message == Native.WM_SIDEWAYS) Settings.Sideways = on;
+            if (message == Native.WM_BACK) Settings.BackRight = on;
+            if (message == Native.WM_PRESS) Settings.Press = on;
+            if (message == Native.WM_TURN) Settings.TurnButton = on;
+            if (message == Native.WM_ASK) Settings.Ask = on;
             return 0;
         }
         if (args.Length > 1 && args[0] == "--language")
