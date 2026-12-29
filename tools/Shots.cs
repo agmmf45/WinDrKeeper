@@ -20,7 +20,7 @@ static class Shots
     private static Keeper Pretend(bool instead, int size, bool backRight)
     {
         Keeper k = (Keeper)FormatterServices.GetUninitializedObject(typeof(Keeper));
-        foreach (string on in new[] { "TopFree", "ClockOn", "SignsOn", "ButtonsOn", "Sideways", "TouchOn", "PressOn", "TurnButton", "AskOn" }) Set(k, on, true);
+        foreach (string on in new[] { "TopFree", "ClockOn", "SignsOn", "ButtonsOn", "Sideways", "TouchOn", "PressOn", "TurnButton", "AskOn", "UpdateOn" }) Set(k, on, true);
         Set(k, "Top", 110);
         Set(k, "Instead", instead);
         Set(k, "ButtonSize", size);

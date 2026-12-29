@@ -570,7 +570,7 @@ sealed class Installer : Dialog
         }
         else if (former)
         {
-            Say("WindowKeeper has a new name", "WinDrKeeper takes its place and keeps your settings. The version numbers start again at 0.1.");
+            Say("WindowKeeper has a new name", "WinDrKeeper takes its place and keeps your settings.");
             go.Text = "Update";
         }
         else if (there == null) Say("Android buttons for Windows", "Adds Back, Home and Recents, keeps programs clear of the camera, and keeps windows on the screen. It starts with Windows.");
@@ -710,12 +710,12 @@ sealed class Panel : Dialog
     private readonly Switch top = new Switch("Black bar at the camera"), clock = new Switch("Time and date"), signs = new Switch("Wi-Fi and battery");
     private readonly Switch buttons = new Switch("Back, Home and Recents"), press = new Switch("Light up when pressed"), turnButton = new Switch("Rotate button");
     private readonly Switch ask = new Switch("Menu offers both settings"), sideways = new Switch("Hide for sideways video"), touch = new Switch("Show taps");
-    private readonly Switch screenOff = new Switch("Keep working, screen off") { Note = "Uses more battery" };
+    private readonly Switch screenOff = new Switch("Keep working, screen off") { Note = "Uses more battery" }, update = new Switch("Update by itself") { Note = "Looks once a day" };
     private readonly Choices side = new Choices("Left", "Right"), place = new Choices("Above", "Replace"), back = new Choices("Left", "Right");
-    private readonly Words heightWord = Word("Height"), sideWord = Word("Clock side"), placeWord = Word("Taskbar"), sizeWord = Word("Size"), backWord = Word("Back button"), turnWord = Word("Turn or lock the screen");
+    private readonly Words heightWord = Word("Height"), sideWord = Word("Clock side"), placeWord = Word("Taskbar"), sizeWord = Word("Size"), backWord = Word("Back button"), turnWord = Word("Turn or lock the screen"), updateWord = Word("Updates");
     private readonly Words height = Amount(), size = Amount();
     private readonly Flat lower = Step("Shorter", Sign.Minus), higher = Step("Taller", Sign.Plus), smaller = Step("Smaller", Sign.Minus), larger = Step("Larger", Sign.Plus);
-    private readonly Flat turn = new Flat("How"), done = new Flat("Done") { Main = true }, stop = new Flat("Stop");
+    private readonly Flat turn = new Flat("How"), look = new Flat("Check now"), done = new Flat("Done") { Main = true }, stop = new Flat("Stop");
 
     private static Words Word(string text) { return new Words(text, 14, false, Ui.Strong); }
     private static Words Amount() { return new Words("", 14, true, Ui.Strong) { Across = StringAlignment.Center }; }
@@ -740,6 +740,8 @@ sealed class Panel : Dialog
         pages[2].Add(touch);
         pages[2].Add(screenOff);
         pages[2].Add(turnWord, turn, 90);
+        pages[2].Add(update);
+        pages[2].Add(updateWord, look, 110);
         turnWord.Enabled = turn.Enabled = PocketNT.Here;
         stop.AccessibleName = "Stop WinDrKeeper";
         Match();
@@ -763,6 +765,12 @@ sealed class Panel : Dialog
         touch.CheckedChanged += delegate { keeper.SetTouch(touch.Checked); };
         screenOff.CheckedChanged += delegate { keeper.SetScreenOff(screenOff.Checked); };
         turn.Click += delegate { keeper.ShowTurning(); };
+        update.CheckedChanged += delegate { keeper.SetUpdate(update.Checked); };
+        look.Click += delegate
+        {
+            updateWord.Text = "Checking...";
+            if (!Updater.Start()) Looked(Updater.Failed);
+        };
         done.Click += delegate { Close(); };
         stop.Click += delegate { keeper.End(); };
         AcceptButton = CancelButton = done;
@@ -827,6 +835,8 @@ sealed class Panel : Dialog
         };
     }
 
+    public void Looked(int result) { updateWord.Text = result == Updater.Current ? "Up to date" : result == Updater.Coming ? "Updating..." : "Could not check"; }
+
     public void Match()  // to what the keeper does
     {
         top.Checked = heightWord.Enabled = lower.Enabled = higher.Enabled = height.Enabled = keeper.TopFree;
@@ -849,6 +859,7 @@ sealed class Panel : Dialog
         sideways.Checked = keeper.Sideways;
         touch.Checked = keeper.TouchOn;
         screenOff.Checked = keeper.ScreenOff;
+        update.Checked = keeper.UpdateOn;
         preview.Show(Now(), page == 2);
     }
 }

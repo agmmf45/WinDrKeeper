@@ -39,6 +39,8 @@
 //   WinDrKeeper.exe --touch on|off       whether a circle shows where a finger tapped; as in its window
 //   WinDrKeeper.exe --turn on|off        whether there is a button for turning the screen, where that for the settings is otherwise
 //   WinDrKeeper.exe --ask on|off         whether the button for the menu offers PocketNT's and these settings, or opens that menu
+//   WinDrKeeper.exe --update on|off     whether it updates by itself; as in its window
+//   WinDrKeeper.exe --update            looks for an update now, and takes it
 //   WinDrKeeper.exe --stop               ends the one in the background
 // For tests, as if the screen had been that large before:
 //   WinDrKeeper.exe --from 3120x1440        stays in the background, too
@@ -59,8 +61,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("WinDrKeeper")]
 [assembly: AssemblyProduct("WinDrKeeper")]
 [assembly: AssemblyDescription("Android-style buttons and a camera bar for Windows on a phone")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("1.5.2.0")]
+[assembly: AssemblyFileVersion("1.5.2.0")]
 
 static class Native
 {
@@ -136,7 +138,7 @@ static class Native
     [DllImport("gdi32")] public static extern bool DeleteDC(IntPtr dc);
     [DllImport("gdi32")] public static extern bool DeleteObject(IntPtr thing);
 
-    public const int WM_INPUT = 0xFF, WM_TOUCH = 0x8008, WM_SIDEWAYS = 0x8009, WM_BACK = 0x800A, WM_PRESS = 0x800B, WM_TURN = 0x800C, WM_ASK = 0x800D;
+    public const int WM_INPUT = 0xFF, WM_TOUCH = 0x8008, WM_SIDEWAYS = 0x8009, WM_BACK = 0x800A, WM_PRESS = 0x800B, WM_TURN = 0x800C, WM_ASK = 0x800D, WM_UPDATE = 0x800E, WM_LOOKED = 0x800F;
     public const int WM_CLOSE = 0x10, WM_DISPLAYCHANGE = 0x7E, WM_SCREEN_OFF = 0x8001, WM_SHOW_WINDOW = 0x8002, WM_TOP = 0x8003, WM_BUTTONS = 0x8004, WM_CLOCK = 0x8005, WM_SIGNS = 0x8006;
     public const int WS_CAPTION = 0xC00000, WS_THICKFRAME = 0x40000, WS_MINIMIZE = 0x20000000, WS_MAXIMIZE = 0x1000000, WS_CHILD = 0x40000000;
 }
@@ -185,7 +187,7 @@ static class Log
     {
         try
         {
-            string path = Path.ChangeExtension(Application.ExecutablePath, ".log");
+            string path = Path.ChangeExtension(Updater.Here ? Setup.Exe : Application.ExecutablePath, ".log");
             if (File.Exists(path) && new FileInfo(path).Length > 65536) File.Delete(path);
             File.AppendAllText(path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss  ", System.Globalization.CultureInfo.InvariantCulture) + what + "\r\n");
         }
@@ -290,6 +292,22 @@ static class Settings
         set { Registry.SetValue(Key, "Ask", value ? 1 : 0, RegistryValueKind.DWord); }
     }
 
+    public static bool Update  // by itself
+    {
+        get { return !Equals(Registry.GetValue(Key, "Update", 1), 0); }
+        set { Registry.SetValue(Key, "Update", value ? 1 : 0, RegistryValueKind.DWord); }
+    }
+
+    public static DateTime Looked  // for an update, the last time that there was an answer
+    {
+        get
+        {
+            object there = Registry.GetValue(Key, "Looked", null);
+            return there is long && (long)there > 0 && (long)there < DateTime.MaxValue.Ticks ? new DateTime((long)there, DateTimeKind.Utc) : DateTime.MinValue;
+        }
+        set { Registry.SetValue(Key, "Looked", value.Ticks, RegistryValueKind.QWord); }
+    }
+
     public static bool Touch  // a circle where a finger tapped
     {
         get { return !Equals(Registry.GetValue(Key, "Touch", 1), 0); }
@@ -372,7 +390,7 @@ static class Setup
     public const string Name = "WinDrKeeper";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Name;
     private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Name);
-    private static readonly string Exe = Path.Combine(Folder, Name + ".exe");
+    public static readonly string Exe = Path.Combine(Folder, Name + ".exe");
 
     public static bool Here { get { return string.Equals(Path.GetFullPath(Application.ExecutablePath), Exe, StringComparison.OrdinalIgnoreCase); } }
     public static string Version { get { Version v = Assembly.GetExecutingAssembly().GetName().Version; return Short(v.Major, v.Minor, v.Build); } }
@@ -436,6 +454,7 @@ static class Setup
     public static void Remove()  // its own files only
     {
         Again(delegate { File.Delete(Exe); });
+        Updater.Clear();
         File.Delete(Path.ChangeExtension(Exe, ".log"));
         if (Directory.Exists(Folder) && Directory.GetFileSystemEntries(Folder).Length == 0) Directory.Delete(Folder);
     }
@@ -1366,6 +1385,12 @@ sealed class Keeper : NativeWindow
     public bool PressOn { get; private set; }
     public bool TurnButton { get; private set; }
     public bool AskOn { get; private set; }
+    public bool UpdateOn { get; private set; }
+#if TRIAL
+    private DateTime nextLook = DateTime.UtcNow.AddSeconds(5);
+#else
+    private DateTime nextLook = DateTime.UtcNow.AddMinutes(2);  // for an update; the start has enough to do
+#endif
     private Turning how;
     private readonly Touch touch = new Touch();
     private readonly byte[] input = new byte[64];  // RAWINPUT
@@ -1401,6 +1426,7 @@ sealed class Keeper : NativeWindow
         PressOn = Settings.Press;
         TurnButton = Settings.TurnButton;
         AskOn = Settings.Ask;
+        UpdateOn = Settings.Update;
         topSet = Settings.TakenTop;
         bottomSet = Settings.TakenBottom;
         bar = new TopBar(ShowPanel);
@@ -1449,6 +1475,7 @@ sealed class Keeper : NativeWindow
             seen = now;
             LookAtStatus(true);
             if (topSet > 0 && Native.GetAsyncKeyState(1 /*VK_LBUTTON*/) >= 0) Icons.KeepBelow(topSet, WorkArea().Bottom);  // one may have come, or been dragged there
+            LookForUpdate(now);
             if (still > 30) Log.Add("stood still for " + (int)still + " s, going on with the screen off: " + (ScreenOff ? "on" : "off"));
         };
         watch.Start();
@@ -1567,6 +1594,24 @@ sealed class Keeper : NativeWindow
     {
         buttons.Does(BackRight, PressOn, TurnButton, AskOn);
         if (panel != null) panel.Match();
+    }
+
+    public void SetUpdate(bool on)
+    {
+        if (on == UpdateOn) return;
+        Settings.Update = UpdateOn = on;
+        if (panel != null) panel.Match();
+    }
+
+    // Once a day, or an hour after there was no answer. Not while its windows are open: an update closes them.
+    private void LookForUpdate(DateTime now)
+    {
+        if (now < nextLook || panel != null || how != null) return;
+        nextLook = now.AddHours(1);
+        Updater.Clear();
+        if (!UpdateOn) return;
+        double since = (now - Settings.Looked).TotalDays;
+        if (since < 0 || since >= 1) Updater.Start();
     }
 
     public void SetTouch(bool on)
@@ -1801,6 +1846,16 @@ sealed class Keeper : NativeWindow
         else if (m.Msg == Native.WM_ASK)
         {
             SetAsk(m.WParam != IntPtr.Zero);
+            return;
+        }
+        else if (m.Msg == Native.WM_UPDATE)
+        {
+            SetUpdate(m.WParam != IntPtr.Zero);
+            return;
+        }
+        else if (m.Msg == Native.WM_LOOKED)
+        {
+            if (panel != null) panel.Looked(m.WParam.ToInt32());
             return;
         }
         else if (m.Msg == Native.WM_SIDEWAYS)
@@ -2094,7 +2149,7 @@ static class Program
             Settings.Signs = args[1] == "on";
             return 0;
         }
-        int message = args.Length < 2 ? 0 : args[0] == "--touch" ? Native.WM_TOUCH : args[0] == "--sideways" ? Native.WM_SIDEWAYS : args[0] == "--back" ? Native.WM_BACK : args[0] == "--press" ? Native.WM_PRESS : args[0] == "--turn" ? Native.WM_TURN : args[0] == "--ask" ? Native.WM_ASK : 0;
+        int message = args.Length < 2 ? 0 : args[0] == "--touch" ? Native.WM_TOUCH : args[0] == "--sideways" ? Native.WM_SIDEWAYS : args[0] == "--back" ? Native.WM_BACK : args[0] == "--press" ? Native.WM_PRESS : args[0] == "--turn" ? Native.WM_TURN : args[0] == "--ask" ? Native.WM_ASK : args[0] == "--update" ? Native.WM_UPDATE : 0;
         if (message != 0)
         {
             bool on = args[1] == "on" || args[1] == "right";
@@ -2106,6 +2161,7 @@ static class Program
             if (message == Native.WM_PRESS) Settings.Press = on;
             if (message == Native.WM_TURN) Settings.TurnButton = on;
             if (message == Native.WM_ASK) Settings.Ask = on;
+            if (message == Native.WM_UPDATE) Settings.Update = on;
             return 0;
         }
         if (args.Length > 1 && args[0] == "--clock")
@@ -2131,6 +2187,16 @@ static class Program
         if (args.Length > 1 && args[0] == "--once")
         {
             return Keeper.Fit(Parse(args[1]), args.Length > 2 ? int.Parse(args[2]) : 0);
+        }
+        if (args.Length == 1 && args[0] == "--update")
+        {
+            if (Setup.Here) Updater.Look();
+            return 0;
+        }
+        if (args.Length == 1 && args[0] == "--renew")
+        {
+            if (Updater.Here) Updater.Renew();
+            return 0;
         }
         Application.EnableVisualStyles();
         string asked = args.Length > 0 ? args[0] : "";

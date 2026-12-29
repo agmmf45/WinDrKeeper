@@ -1,3 +1,5 @@
 WinDrKeeper-Setup.exe
 tools/shots/
 dist/
+*.sig
+*signing-key*

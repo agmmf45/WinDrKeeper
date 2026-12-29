@@ -1,5 +1,5 @@
-# Makes WinDrKeeper-Setup.exe from WinDrKeeper.cs and Interface.cs with the C# compiler that Windows has. The version is at the top of WinDrKeeper.cs.
-param([string]$Out = "$PSScriptRoot\WinDrKeeper-Setup.exe")
+# Makes WinDrKeeper-Setup.exe from WinDrKeeper.cs, Interface.cs and Update.cs with the C# compiler that Windows has. The version is at the top of WinDrKeeper.cs.
+param([string]$Out = "$PSScriptRoot\WinDrKeeper-Setup.exe", [string]$Define = "RELEASE")  # TRIAL looks for updates on this computer
 $ErrorActionPreference = 'Stop'
 $csc = "$env:SystemRoot\Microsoft.NET\FrameworkArm64\v4.0.30319\csc.exe"
 if (-not (Test-Path -LiteralPath $csc)) { $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe" }
@@ -36,6 +36,6 @@ if (-not (Test-Path -LiteralPath $icon)) {  # a phone with a bar at its camera, 
     [IO.File]::WriteAllBytes($icon, $f.ToArray())
 }
 
-& $csc /nologo /target:winexe /optimize+ /warn:4 "/out:$Out" "/win32icon:$icon" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "$PSScriptRoot\WinDrKeeper.cs" "$PSScriptRoot\Interface.cs"
+& $csc /nologo /target:winexe /optimize+ /warn:4 "/define:$Define" "/out:$Out" "/win32icon:$icon" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "$PSScriptRoot\WinDrKeeper.cs" "$PSScriptRoot\Interface.cs" "$PSScriptRoot\Update.cs"
 if ($LASTEXITCODE) { throw "csc: $LASTEXITCODE" }
 '{0}, version {1}, {2} KB' -f $Out, (Get-Item -LiteralPath $Out).VersionInfo.FileVersion, [math]::Round((Get-Item -LiteralPath $Out).Length / 1KB)

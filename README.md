@@ -14,9 +14,11 @@ An add-on for Windows running on a phone in [PocketNT](https://github.com/everet
 
 Open the file inside Windows on the phone and choose **Install**. It installs for the current user, starts with Windows, and keeps your settings when you update. The file is not signed, so Windows may warn about it.
 
+**From 1.5.2 on it updates by itself.** Once a day it looks here for a newer release, takes it and goes on with your settings; the buttons are gone for a moment. It accepts only files signed with the key of this project. You can turn this off, or look right away, in the settings under **Screen**. Nothing more stays in memory for it: a second copy looks and ends. Older versions cannot do this yet, so update once by hand.
+
 If the desktop lies on its side, the setup shows the PocketNT setting that turns it upright.
 
-**Coming from WindowKeeper?** This is the same tool under a new name, and its version numbers start again at 0.1. The setup takes over your settings and removes WindowKeeper.
+**Coming from WindowKeeper?** This is the same tool under a new name, and 1.5.2 follows WindowKeeper 1.5.1. The setup takes over your settings and removes WindowKeeper.
 
 ## The buttons
 
@@ -66,7 +68,7 @@ For one program, such as a video, open it and choose **Window of its own** in Po
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-The version is at the top of `WinDrKeeper.cs`, and the windows are in `Interface.cs`. The pictures here come from the program's own drawing code: `tools/shots.ps1`, then `tools/pictures.py`. The phone around them and the programs in them are drawn.
+The version is at the top of `WinDrKeeper.cs`, the windows are in `Interface.cs`, and updating is in `Update.cs`. `tools/sign.ps1` signs a setup file for a release. If you publish a build of your own, make a key of your own with it and change the address and the key in `Update.cs`. The pictures here come from the program's own drawing code: `tools/shots.ps1`, then `tools/pictures.py`. The phone around them and the programs in them are drawn.
 
 ---
 
@@ -78,7 +80,9 @@ The version is at the top of `WinDrKeeper.cs`, and the windows are in `Interface
 
 **التثبيت:** نزّلوا `WinDrKeeper-Setup.exe` من [صفحة الإصدارات](../../releases/latest)، وافتحوه داخل ويندوز اللي على الجوال، واضغطوا **Install**. الملف ما عليه توقيع رقمي، فممكن ويندوز يحذّركم.
 
-**عندكم WindowKeeper؟** هذي نفس الأداة باسم جديد، وترقيمها يبدأ من 0.1. التثبيت ينقل إعداداتكم ويشيل القديمة.
+**عندكم WindowKeeper؟** هذي نفس الأداة باسم جديد، و1.5.2 تكمل بعد WindowKeeper 1.5.1. التثبيت ينقل إعداداتكم ويشيل القديمة.
+
+**التحديث:** من 1.5.2 وطالع تحدّث نفسها. تشيّك مرة في اليوم، وإذا نزل إصدار جديد تاخذه وتبقى إعداداتكم. وتقدرون توقفونه أو تشيّكون الحين من صفحة **Screen** في الإعدادات. اللي عنده نسخة أقدم يحدّث مرة وحدة بيده.
 
 **الإعدادات:** من زر القائمة في صف الأزرار، أو من اختصار `WinDrKeeper` على سطح المكتب. الصورة اللي فوق تتغير معكم مباشرة.
 
