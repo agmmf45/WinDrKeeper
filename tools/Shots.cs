@@ -36,6 +36,8 @@ static class Shots
 
     private static void Shoot(Dialog f, string name)
     {
+        // Without the version, so that the pictures stay right after an update.
+        typeof(Dialog).GetField("aside", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(f, null);
         // Far off the screen: its controls are drawn only once they are there.
         f.StartPosition = FormStartPosition.Manual;
         f.Location = new Point(-20000, -20000);
