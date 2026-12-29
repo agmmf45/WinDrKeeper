@@ -95,7 +95,7 @@
 - **أعرض وأنحف:** ارتفاع خط الكاميرا، عشر نقاط كل ضغطة.
 - **متابعة العمل والشاشة مطفأة:** تشغّل صوت صامت عشان ما يوقف أندرويد الشغل. تجريبية، وتستهلك البطارية أكثر.
 
-والأداة ترجّع أي نافذة تطلع عن حافة الشاشة، وكذلك بعد لف الجوال.
+والأداة ترجّع أي نافذة تطلع عن حافة الشاشة. وبعد لف الجوال تجي النوافذ في النص، وإذا رجّعتوه ترجع كل نافذة لمكانها وحجمها.
 
 الإزالة من قائمة البرامج المثبّتة في إعدادات ويندوز.
 
@@ -165,7 +165,7 @@ Two options, both off at first: the clock on one side of the camera, Wi-Fi and b
 
 They open from the menu button ☰ in the row or from the `WindowKeeper` shortcut on the desktop. From the top: the bar at the camera and its height, the clock and its side, Wi-Fi and battery, the buttons, above the taskbar or in its place, their size, the side of the back button, lighting up when pressed, the turn button, the two choices of the menu button, going away for a sideways video, the circle at a tap, going on with work while the phone's screen is off, and the language. Going on with the screen off plays silence so that Android does not stop Windows; it is experimental and uses more battery.
 
-WindowKeeper also puts windows back that go over the edge of the screen, also after the phone is turned.
+WindowKeeper also puts windows back that go over the edge of the screen. When the phone is turned they come to the middle, and when it is turned back each one gets its place and size again.
 
 Tried on Windows 11 ARM64 in PocketNT 0.2.10 on one phone only.
 

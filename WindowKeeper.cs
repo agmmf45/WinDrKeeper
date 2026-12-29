@@ -60,8 +60,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("WindowKeeper")]
 [assembly: AssemblyProduct("WindowKeeper")]
 [assembly: AssemblyDescription("Keeps windows on the phone's screen and below its camera")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.5.1.0")]
+[assembly: AssemblyFileVersion("1.5.1.0")]
 
 static class Native
 {
@@ -69,6 +69,11 @@ static class Native
     public delegate bool EnumProc(IntPtr window, IntPtr data);
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WINDOWPLACEMENT { public int Length, Flags, Show, MinX, MinY, MaxX, MaxY; public RECT Normal; }
+    [DllImport("user32")] public static extern bool GetWindowPlacement(IntPtr window, ref WINDOWPLACEMENT placement);
+    [DllImport("user32")] public static extern bool SetWindowPlacement(IntPtr window, ref WINDOWPLACEMENT placement);
+    [DllImport("user32")] public static extern bool IsWindow(IntPtr window);
 
     [DllImport("user32")] public static extern bool EnumWindows(EnumProc proc, IntPtr data);
     [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr window);
@@ -1585,6 +1590,8 @@ sealed class Keeper : NativeWindow
     public const string Title = "WindowKeeper background window", Single = @"Local\WindowKeeper";
     private readonly System.Windows.Forms.Timer settle = new System.Windows.Forms.Timer();
     private Size screen = Now();  // before the next turn
+    private int turned = Environment.TickCount - 2000;
+    private readonly Dictionary<Size, Dictionary<IntPtr, Rectangle>> places = new Dictionary<Size, Dictionary<IntPtr, Rectangle>>();  // of windows, for each way that the screen lies
     public Size Screen { set { screen = value; } }
 
     public Keeper()
@@ -1619,9 +1626,10 @@ sealed class Keeper : NativeWindow
             Size before = screen;
             screen = Now();
             KeepEdges();
-            if (before == screen) return;
             FitMaximized(WorkArea());
-            Fit(before, 0);
+            Return(before);  // also after a turn there and back at once
+            FitLists(before);
+            turned = Environment.TickCount;
         };
 
         sweep.Interval = 120;
@@ -1637,6 +1645,7 @@ sealed class Keeper : NativeWindow
             KeepEdges();  // PocketNT's taskbar takes it back when the screen or its colours change
             KeepFront();
             HideMinimized();
+            Remember();
         };
         look.Start();
         LookAtStatus(true);
@@ -1934,8 +1943,15 @@ sealed class Keeper : NativeWindow
         bool rests = window == front && at == frontAt;
         front = window;
         frontAt = at;
-        if (!rests || !at.IntersectsWith(new Rectangle(Point.Empty, Now()))) return;
-        if (!maximized) to = Place(at, WorkArea(), Frame(window), Sizable(window));
+        if (!rests) return;
+        if (!at.IntersectsWith(new Rectangle(Point.Empty, Now())))  // on purpose, or since the screen lay the other way
+        {
+            int most = Math.Max(Now().Width, Now().Height);
+            foreach (Size one in places.Keys) most = Math.Max(most, Math.Max(one.Width, one.Height));
+            if (maximized || !at.IntersectsWith(new Rectangle(0, 0, most, most))) return;
+            to = Middle(at, WorkArea(), Frame(window), Sizable(window));
+        }
+        else if (!maximized) to = Place(at, WorkArea(), Frame(window), Sizable(window));
         else if (!Misfits(window, at, WorkArea(), out to)) return;
         if (to == at || (window == corrected && at == correctedAt) || Elsewhere()) return;  // one that goes back there means it
         corrected = window;
@@ -1979,6 +1995,7 @@ sealed class Keeper : NativeWindow
         }
         if (m.Msg == Native.WM_DISPLAYCHANGE)
         {
+            turned = Environment.TickCount;
             settle.Stop();
             settle.Start();
         }
@@ -2112,6 +2129,99 @@ sealed class Keeper : NativeWindow
         return moved;
     }
 
+    // Where a program's window is on the screen, or would be if it was neither maximized nor minimized.
+    private static bool Placed(IntPtr window, out Native.WINDOWPLACEMENT placement, out Rectangle at)
+    {
+        placement = new Native.WINDOWPLACEMENT { Length = Marshal.SizeOf(typeof(Native.WINDOWPLACEMENT)) };
+        at = Rectangle.Empty;
+        if (!Captioned(window, Native.GetWindowLong(window, -16) & (Native.WS_MINIMIZE | Native.WS_MAXIMIZE)) || !Native.GetWindowPlacement(window, ref placement)) return false;
+        at = Rectangle.FromLTRB(placement.Normal.Left, placement.Normal.Top, placement.Normal.Right, placement.Normal.Bottom);
+        at.Offset(Origin(window));
+        return at.Width > 0 && at.Height > 0;
+    }
+
+    // Placements are counted from the work area, but those of tool windows from the screen.
+    private static Point Origin(IntPtr window) { return (Native.GetWindowLong(window, -20) & 0x80 /*WS_EX_TOOLWINDOW*/) != 0 ? Point.Empty : WorkArea().Location; }
+
+    private static bool Free(IntPtr window) { return (Native.GetWindowLong(window, -16) & (Native.WS_MINIMIZE | Native.WS_MAXIMIZE)) == 0; }
+
+    private void Remember()
+    {
+        if (settle.Enabled || screen != Now() || unchecked(Environment.TickCount - turned) < 2000 || Native.GetAsyncKeyState(1 /*VK_LBUTTON*/) < 0) return;
+        Rectangle all = new Rectangle(Point.Empty, screen);
+        Dictionary<IntPtr, Rectangle> now = new Dictionary<IntPtr, Rectangle>(), old;
+        Native.EnumWindows(delegate(IntPtr window, IntPtr data)
+        {
+            Native.WINDOWPLACEMENT placement;
+            Rectangle at;
+            if (!Placed(window, out placement, out at)) return true;
+            if (at.IntersectsWith(all)) now[window] = at;
+            else if (Free(window)) now[window] = Rectangle.Empty;  // out of sight on purpose: it stays there
+            return true;
+        }, IntPtr.Zero);
+        if (places.TryGetValue(screen, out old))
+            foreach (KeyValuePair<IntPtr, Rectangle> one in old)
+                if (!now.ContainsKey(one.Key) && Native.IsWindow(one.Key)) now.Add(one.Key, one.Value);
+        if (screen == Now()) places[screen] = now;
+    }
+
+    // PocketNT moves and shrinks windows to fit a screen that has turned, and leaves them so when it turns back. The place that a maximized or minimized one goes back to
+    // it does not change at all, so that may be off the screen. Here each gets the place that it had when the screen last lay like this, or the middle.
+    private void Return(Size before)
+    {
+        Rectangle work = WorkArea(), old = new Rectangle(Point.Empty, before);
+        if (work.IsEmpty) return;
+        Dictionary<IntPtr, Rectangle> here, there;
+        places.TryGetValue(screen, out here);
+        places.TryGetValue(before, out there);
+        Native.EnumWindows(delegate(IntPtr window, IntPtr data)
+        {
+            Native.WINDOWPLACEMENT placement;
+            Rectangle at, was, to;
+            if (!Placed(window, out placement, out at)) return true;
+            int frame = Frame(window);
+            bool sizable = Sizable(window), free = Free(window), known = here != null && here.TryGetValue(window, out was);
+            if (known) was = here[window];
+            else if (there == null || !there.TryGetValue(window, out was))
+            {
+                if (free && !at.IntersectsWith(old)) return true;
+                was = at;
+                known = at.IntersectsWith(work);
+            }
+            if (was.IsEmpty) return true;
+            to = known ? Place(was, work, frame, sizable) : Middle(was, work, frame, sizable);
+            if (to == at) return true;
+            if (free) Move(window, to);
+            else
+            {
+                to.Offset(-Origin(window).X, -Origin(window).Y);
+                placement.Normal = new Native.RECT { Left = to.Left, Top = to.Top, Right = to.Right, Bottom = to.Bottom };
+                placement.Show = 8;  // SW_SHOWNA: it stays maximized or minimized, and does not come to the front
+                Native.SetWindowPlacement(window, ref placement);
+            }
+            return true;
+        }, IntPtr.Zero);
+    }
+
+    // PocketNT's own lists stay where they were drawn for the screen before. The one of open windows is drawn again, in the middle, for an arrow key.
+    private static void FitLists(Size before)
+    {
+        const int Gap = 12;
+        Rectangle work = WorkArea(), at;
+        Size now = Now();
+        IntPtr list = Native.FindWindow("PntSwitcher", null);
+        if (list != IntPtr.Zero && Native.IsWindowVisible(list) && Native.GetAsyncKeyState(0x12 /*VK_MENU*/) >= 0) Native.PostMessage(list, 0x100 /*WM_KEYDOWN*/, new IntPtr(0x26 /*VK_UP*/), IntPtr.Zero);
+        int gap;
+        using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) gap = (int)(Gap * g.DpiX / 96);
+        foreach (string name in new string[] { "PntStart", "PntNotifications" })
+        {
+            list = Native.FindWindow(name, null);
+            if (list == IntPtr.Zero || !Native.IsWindowVisible(list) || !Bounds(list, out at)) continue;
+            if (at.Width + 2 * gap > work.Width || at.Height + 2 * gap > work.Height) Native.PostMessage(list, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            else Move(list, new Rectangle(at.Left <= before.Width - at.Right ? at.Left : at.Left + now.Width - before.Width, work.Bottom - gap - at.Height, at.Width, at.Height));
+        }
+    }
+
     // PocketNT 0.2.10 has minimized windows as captions behind the taskbar. But when the work area changes, as it does with every turn, Chromium (Chrome, Edge, Claude) takes its own
     // into it, minimized or not, and PocketNT draws it there: a dark area above the taskbar. So it goes back. Where it is restored to is kept apart.
     private static void HideMinimized()
@@ -2160,6 +2270,12 @@ sealed class Keeper : NativeWindow
         Rectangle area = Rectangle.FromLTRB(work.Left - frame, work.Top, work.Right + frame, work.Bottom + frame);
         int width = sizable ? Math.Min(now.Width, area.Width) : now.Width, height = sizable ? Math.Min(now.Height, area.Height) : now.Height;
         return new Rectangle(Math.Max(area.Left, Math.Min(now.Left, area.Right - width)), Math.Max(area.Top, Math.Min(now.Top, area.Bottom - height)), width, height);
+    }
+
+    public static Rectangle Middle(Rectangle now, Rectangle work, int frame, bool sizable)
+    {
+        Size size = Place(now, work, frame, sizable).Size;
+        return Place(new Rectangle(work.Left + (work.Width - size.Width) / 2, work.Top + (work.Height + frame - size.Height) / 2, size.Width, size.Height), work, frame, sizable);
     }
 }
 
