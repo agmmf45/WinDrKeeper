@@ -17,33 +17,32 @@
 // They can also take the taskbar's place, with a button for Start. The taskbar is not hidden then, as PocketNT 0.2.10 would show it
 // again and again: it lies behind them, moved down as far as they are lower. If this program is ended by force, it is there at once.
 //
-// Going on with the screen off: Android keeps the processor awake while sound plays, so a silent one does. WindowKeeper.log says
+// Going on with the screen off: Android keeps the processor awake while sound plays, so a silent one does. WinDrKeeper.log says
 // when everything stood still for a while all the same.
 //
 // One file is the program and its setup: started from anywhere but its own folder, it offers to install itself there, or to
 // update what is there. The settings stay. build.ps1 makes it.
 //
-//   WindowKeeper.exe --install            the same without asking
-//   WindowKeeper.exe --uninstall [--quiet]
-//   WindowKeeper.exe                      stays in the background; started once more, it shows its window. An icon beside the clock
+//   WinDrKeeper.exe --install            the same without asking
+//   WinDrKeeper.exe --uninstall [--quiet]
+//   WinDrKeeper.exe                      stays in the background; started once more, it shows its window. An icon beside the clock
 //                                         would be nicer, but PocketNT takes none from any program (Shell_NotifyIcon fails).
-//   WindowKeeper.exe --screen-off on|off  whether to go on with the screen off, as in its window
-//   WindowKeeper.exe --top on|off|PIXELS  how high the bar at the camera is, on an upright screen; as in its window
-//   WindowKeeper.exe --buttons on|off|PERCENT  whether the three buttons are there, and how large; as in its window
-//   WindowKeeper.exe --buttons above|instead  above the taskbar, or in its place; as in its window
-//   WindowKeeper.exe --clock on|off|right|left  whether the time and the date are in that bar, and where; as in its window
-//   WindowKeeper.exe --signs on|off       whether the network and the battery are there; as in its window
-//   WindowKeeper.exe --language ar|en     what its windows speak; as in its window
-//   WindowKeeper.exe --back left|right    the side of home that back is on, with the open windows on the other; as in its window
-//   WindowKeeper.exe --press on|off       whether a button lights up when it is pressed; as in its window
-//   WindowKeeper.exe --sideways on|off    whether the buttons go away while a program fills a screen on its side; as in its window
-//   WindowKeeper.exe --touch on|off       whether a circle shows where a finger tapped; as in its window
-//   WindowKeeper.exe --turn on|off        whether there is a button for turning the screen, where that for the settings is otherwise
-//   WindowKeeper.exe --ask on|off         whether the button for the menu offers PocketNT's and these settings, or opens that menu
-//   WindowKeeper.exe --stop               ends the one in the background
+//   WinDrKeeper.exe --screen-off on|off  whether to go on with the screen off, as in its window
+//   WinDrKeeper.exe --top on|off|PIXELS  how high the bar at the camera is, on an upright screen; as in its window
+//   WinDrKeeper.exe --buttons on|off|PERCENT  whether the three buttons are there, and how large; as in its window
+//   WinDrKeeper.exe --buttons above|instead  above the taskbar, or in its place; as in its window
+//   WinDrKeeper.exe --clock on|off|right|left  whether the time and the date are in that bar, and where; as in its window
+//   WinDrKeeper.exe --signs on|off       whether the network and the battery are there; as in its window
+//   WinDrKeeper.exe --back left|right    the side of home that back is on, with the open windows on the other; as in its window
+//   WinDrKeeper.exe --press on|off       whether a button lights up when it is pressed; as in its window
+//   WinDrKeeper.exe --sideways on|off    whether the buttons go away while a program fills a screen on its side; as in its window
+//   WinDrKeeper.exe --touch on|off       whether a circle shows where a finger tapped; as in its window
+//   WinDrKeeper.exe --turn on|off        whether there is a button for turning the screen, where that for the settings is otherwise
+//   WinDrKeeper.exe --ask on|off         whether the button for the menu offers PocketNT's and these settings, or opens that menu
+//   WinDrKeeper.exe --stop               ends the one in the background
 // For tests, as if the screen had been that large before:
-//   WindowKeeper.exe --from 3120x1440        stays in the background, too
-//   WindowKeeper.exe --once 3120x1440 [pid]  acts once; the exit code says how many windows moved
+//   WinDrKeeper.exe --from 3120x1440        stays in the background, too
+//   WinDrKeeper.exe --once 3120x1440 [pid]  acts once; the exit code says how many windows moved
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -57,11 +56,11 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("WindowKeeper")]
-[assembly: AssemblyProduct("WindowKeeper")]
-[assembly: AssemblyDescription("Keeps windows on the phone's screen and below its camera")]
-[assembly: AssemblyVersion("1.5.1.0")]
-[assembly: AssemblyFileVersion("1.5.1.0")]
+[assembly: AssemblyTitle("WinDrKeeper")]
+[assembly: AssemblyProduct("WinDrKeeper")]
+[assembly: AssemblyDescription("Android-style buttons and a camera bar for Windows on a phone")]
+[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyFileVersion("0.1.0.0")]
 
 static class Native
 {
@@ -138,7 +137,7 @@ static class Native
     [DllImport("gdi32")] public static extern bool DeleteObject(IntPtr thing);
 
     public const int WM_INPUT = 0xFF, WM_TOUCH = 0x8008, WM_SIDEWAYS = 0x8009, WM_BACK = 0x800A, WM_PRESS = 0x800B, WM_TURN = 0x800C, WM_ASK = 0x800D;
-    public const int WM_CLOSE = 0x10, WM_DISPLAYCHANGE = 0x7E, WM_SCREEN_OFF = 0x8001, WM_SHOW_WINDOW = 0x8002, WM_TOP = 0x8003, WM_BUTTONS = 0x8004, WM_CLOCK = 0x8005, WM_SIGNS = 0x8006, WM_LANGUAGE = 0x8007;
+    public const int WM_CLOSE = 0x10, WM_DISPLAYCHANGE = 0x7E, WM_SCREEN_OFF = 0x8001, WM_SHOW_WINDOW = 0x8002, WM_TOP = 0x8003, WM_BUTTONS = 0x8004, WM_CLOCK = 0x8005, WM_SIGNS = 0x8006;
     public const int WS_CAPTION = 0xC00000, WS_THICKFRAME = 0x40000, WS_MINIMIZE = 0x20000000, WS_MAXIMIZE = 0x1000000, WS_CHILD = 0x40000000;
 }
 
@@ -217,7 +216,7 @@ static class PocketNT
 
 static class Settings
 {
-    private const string Key = @"HKEY_CURRENT_USER\Software\WindowKeeper", ScreenOffName = "WorkWithScreenOff";
+    private const string Key = @"HKEY_CURRENT_USER\Software\WinDrKeeper", ScreenOffName = "WorkWithScreenOff";
 
     public static bool ScreenOff
     {
@@ -297,16 +296,6 @@ static class Settings
         set { Registry.SetValue(Key, "Touch", value ? 1 : 0, RegistryValueKind.DWord); }
     }
 
-    public static bool? English  // what the windows speak; nothing if it was never said
-    {
-        get
-        {
-            string there = Registry.GetValue(Key, "Language", null) as string;
-            return there == null ? (bool?)null : there == "en";
-        }
-        set { Registry.SetValue(Key, "Language", value == true ? "en" : "ar"); }
-    }
-
     // In percent of their usual row above the taskbar, or of the taskbar in its place: each has a size of its own.
     public static int ButtonSize(bool instead)
     {
@@ -337,29 +326,57 @@ static class Settings
         return there is int ? (int)there : 0;
     }
 
-    public static void Forget() { Registry.CurrentUser.DeleteSubKeyTree(@"Software\WindowKeeper", false); }
+    public static void Forget() { Registry.CurrentUser.DeleteSubKeyTree(@"Software\WinDrKeeper", false); }
 }
 
-// Arabic or English: as chosen in the window or the setup. Before that it is as in Windows, but Arabic where a version is that knew
-// nothing else.
-static class Words
+// Up to version 1.5.1 this was called WindowKeeper. Setting this one up takes its settings over and removes it: two of them would both keep
+// the edges of the screen.
+static class Former
 {
-    public static bool English = Settings.English ?? (Setup.Installed == null && System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "ar");
+    private const string Name = "WindowKeeper", Key = @"Software\" + Name;
+    private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Name);
+    private static readonly string Exe = Path.Combine(Folder, Name + ".exe");
 
-    public static string Of(string arabic, string english) { return English ? english : arabic; }
-    public static string Other { get { return English ? "العربية" : "English"; } }  // in its own words, for who cannot read these
+    public static bool Here { get { return File.Exists(Exe); } }
+
+    public static void Take()
+    {
+        Setup.Stop(Name + " background window");  // it gives the work area back, and notes that in its settings
+        using (RegistryKey from = Registry.CurrentUser.OpenSubKey(Key))
+        {
+            if (from != null)
+            {
+                using (RegistryKey to = Registry.CurrentUser.CreateSubKey(@"Software\" + Setup.Name))
+                {
+                    if (to.ValueCount == 0)
+                        foreach (string one in from.GetValueNames())
+                            if (one != "Language") to.SetValue(one, from.GetValue(one), from.GetValueKind(one));
+                }
+            }
+        }
+        if (!Here) return;
+        Setup.Run(Registry.LocalMachine, Name, null);
+        Setup.Run(Registry.CurrentUser, Name, null);
+        foreach (string link in Setup.Links(Name)) File.Delete(link);
+        Setup.Again(delegate { File.Delete(Exe); });
+        File.Delete(Path.ChangeExtension(Exe, ".log"));
+        if (Directory.GetFileSystemEntries(Folder).Length == 0) Directory.Delete(Folder);
+        Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Name, false);
+        Registry.CurrentUser.DeleteSubKeyTree(Key, false);
+    }
 }
 
 // Installing, updating and removing.
 static class Setup
 {
-    public const string Name = "WindowKeeper";
+    public const string Name = "WinDrKeeper";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Name;
     private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Name);
     private static readonly string Exe = Path.Combine(Folder, Name + ".exe");
 
     public static bool Here { get { return string.Equals(Path.GetFullPath(Application.ExecutablePath), Exe, StringComparison.OrdinalIgnoreCase); } }
-    public static string Version { get { return Assembly.GetExecutingAssembly().GetName().Version.ToString(3); } }
+    public static string Version { get { Version v = Assembly.GetExecutingAssembly().GetName().Version; return Short(v.Major, v.Minor, v.Build); } }
+    public static string Short(int major, int minor, int build) { return major + "." + minor + (build > 0 ? "." + build : ""); }
 
     public static string Installed  // its version, or null
     {
@@ -367,21 +384,21 @@ static class Setup
         {
             if (!File.Exists(Exe)) return null;
             FileVersionInfo v = FileVersionInfo.GetVersionInfo(Exe);
-            return v.FileMajorPart + "." + v.FileMinorPart + "." + v.FileBuildPart;
+            return Short(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart);
         }
     }
 
     public static void Install()
     {
-        Settings.English = Words.English;
-        Stop();
+        Stop(Keeper.Title);
+        Former.Take();
         Directory.CreateDirectory(Folder);
         Again(delegate { File.Copy(Application.ExecutablePath, Exe, true); });
         // With those of all users if that is allowed: they start first, and PocketNT starts no more once there are 18 processes.
         string line = "\"" + Exe + "\"";
-        if (Run(Registry.LocalMachine, line)) Run(Registry.CurrentUser, null);
-        else Run(Registry.CurrentUser, line);
-        foreach (string link in Links()) Link(link);
+        if (Run(Registry.LocalMachine, Name, line)) Run(Registry.CurrentUser, Name, null);
+        else Run(Registry.CurrentUser, Name, line);
+        foreach (string link in Links(Name)) Link(link);
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(UninstallKey))
         {
             k.SetValue("DisplayName", Name);
@@ -399,10 +416,10 @@ static class Setup
 
     public static void Uninstall()
     {
-        Stop();
-        Run(Registry.LocalMachine, null);
-        Run(Registry.CurrentUser, null);
-        foreach (string link in Links()) File.Delete(link);
+        Stop(Keeper.Title);
+        Run(Registry.LocalMachine, Name, null);
+        Run(Registry.CurrentUser, Name, null);
+        foreach (string link in Links(Name)) File.Delete(link);
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
         Settings.Forget();
         if (!Here)
@@ -423,9 +440,9 @@ static class Setup
         if (Directory.Exists(Folder) && Directory.GetFileSystemEntries(Folder).Length == 0) Directory.Delete(Folder);
     }
 
-    private static void Stop()
+    public static void Stop(string title)
     {
-        IntPtr there = Native.FindWindow(null, Keeper.Title);
+        IntPtr there = Native.FindWindow(null, title);
         if (there == IntPtr.Zero) return;
         // Not for its mutex: PocketNT does not give on that of a program that ended.
         int id;
@@ -441,7 +458,7 @@ static class Setup
         catch (ArgumentException) { }  // it has ended
     }
 
-    private static void Again(Action what)  // the one that ended may have its file for a moment longer
+    public static void Again(Action what)  // the one that ended may have its file for a moment longer
     {
         for (int i = 0; ; ++i)
         {
@@ -456,14 +473,14 @@ static class Setup
         }
     }
 
-    private static bool Run(RegistryKey root, string line)
+    public static bool Run(RegistryKey root, string name, string line)
     {
         try
         {
             using (RegistryKey k = root.CreateSubKey(RunKey))
             {
-                if (line != null) k.SetValue(Name, line);
-                else k.DeleteValue(Name, false);
+                if (line != null) k.SetValue(name, line);
+                else k.DeleteValue(name, false);
             }
             return true;
         }
@@ -471,12 +488,12 @@ static class Setup
         catch (System.Security.SecurityException) { return false; }
     }
 
-    private static string[] Links()
+    public static string[] Links(string name)
     {
         return new string[]
         {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Name + ".lnk"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Name + ".lnk"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), name + ".lnk"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), name + ".lnk"),
         };
     }
 
@@ -492,251 +509,6 @@ static class Setup
     }
 }
 
-class Dialog : Form
-{
-    private readonly float scale;
-    private readonly int width;
-
-    protected Dialog(string title, int width, int height)
-    {
-        AutoScaleMode = AutoScaleMode.None;  // it takes a label's size times the scale twice
-        using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96;
-        this.width = width;
-        ClientSize = new Size((int)(width * scale), (int)(height * scale));
-        Text = title;
-        Font = new Font("Segoe UI", 11);
-        RightToLeft = Words.English ? RightToLeft.No : RightToLeft.Yes;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = MinimizeBox = false;
-        StartPosition = FormStartPosition.CenterScreen;
-        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-    }
-
-    // The places are those for Arabic; in English what is at the right goes to the left.
-    protected void Put(Control c, string text, int x, int y, int width, int height)
-    {
-        c.Text = text;
-        c.RightToLeft = Words.English ? RightToLeft.No : RightToLeft.Yes;
-        if (Words.English) x = this.width - x - width;
-        c.SetBounds((int)(x * scale), (int)(y * scale), (int)(width * scale), (int)(height * scale));
-        Controls.Add(c);
-    }
-}
-
-sealed class Installer : Dialog
-{
-    private readonly Label what = new Label();
-    private readonly Button go = new Button(), cancel = new Button(), other = new Button();
-    private readonly string there = Setup.Installed;
-    private bool turning;  // it shows how to turn the desktop
-
-    public Installer() : base(Setup.Name + " " + Setup.Version, 360, 278)
-    {
-        Ask();
-        AcceptButton = go;
-        CancelButton = cancel;
-        cancel.Click += delegate { Close(); };
-        other.Click += delegate
-        {
-            Words.English = !Words.English;
-            Ask();
-        };
-        go.Click += delegate
-        {
-            if (turning)
-            {
-                PocketNT.ShowMenu();
-                return;
-            }
-            go.Enabled = cancel.Enabled = other.Enabled = false;
-            Update();
-            try
-            {
-                Setup.Install();
-                Done(there == null ? Words.Of("تم التثبيت", "Installed") : Words.Of("تم التحديث", "Updated"), Keeper.Now());
-            }
-            catch (Exception e)
-            {
-                what.Text = Words.Of("ما كمل التثبيت:\n", "The setup did not finish:\n") + e.Message;
-                Only(Words.Of("تم", "Close"));
-            }
-        };
-    }
-
-    private void Ask()
-    {
-        Put(what, !PocketNT.Here
-            ? Words.Of("هذا البرنامج للويندوز اللي يشتغل على الجوال داخل PocketNT، وما لقيته على هذا الجهاز.",
-                "This program is for Windows running on a phone in PocketNT, which was not found on this device.")
-            : there == null
-            ? Words.Of("يقفل مكان الكاميرا بخط أسود، ويضيف أزرار الرجوع والرئيسية والبرامج المفتوحة، ويرجّع النوافذ داخل الشاشة.\n\nيفتح تلقائياً مع ويندوز.",
-                "Closes the camera's place with a black bar, adds buttons for Back, Home and the open windows, and keeps windows on the screen.\n\nIt starts with Windows.")
-            : Words.Of("النسخة المثبّتة: " + there + "\nالنسخة الجديدة: " + Setup.Version + "\n\nإعداداتكم تبقى مثل ما هي.",
-                "Installed version: " + there + "\nNew version: " + Setup.Version + "\n\nYour settings stay as they are."), 20, 16, 320, 146);
-        Put(go, there == null ? Words.Of("تثبيت", "Install") : Words.Of("تحديث", "Update"), 190, 168, 150, 42);
-        Put(cancel, Words.Of("إلغاء", "Cancel"), 20, 168, 150, 42);
-        Put(other, Words.Other, 20, 220, 320, 42);
-        if (!PocketNT.Here) Only(Words.Of("إغلاق", "Close"));
-    }
-
-    private void Only(string close)
-    {
-        turning = go.Visible = false;
-        cancel.Text = close;
-        cancel.Enabled = true;
-    }
-
-    // PocketNT lies on its side until it is told otherwise, and only its own menu can do that.
-    public void Done(string done, Size screen)
-    {
-        other.Visible = false;  // from here it is in the settings
-        if (screen.Width <= screen.Height)
-        {
-            what.Text = done + Words.Of("، والبرنامج شغال الحين.\n\nإعداداته من الترس في صف الأزرار، أو من اختصار WindowKeeper على سطح المكتب.",
-                ". WindowKeeper is running now.\n\nIts settings open from the gear in the row of buttons, or from the WindowKeeper shortcut on the desktop.");
-            Only(Words.Of("تم", "Done"));
-            return;
-        }
-        what.Text = done + Words.Of(". باقي توقيف الشاشة على مقاس جوالكم:\nافتحوا القائمة، ثم «العرض»، ومن «اتجاه سطح المكتب» اختاروا «عمودي»، ثم «تطبيق».",
-            ". Now make the desktop fit your phone held upright:\nopen the menu, then Display. Under \"How the desktop lies\" choose Portrait, then Apply.");
-        Only(Words.Of("بعدين", "Later"));
-        turning = go.Visible = go.Enabled = true;
-        go.Text = Words.Of("فتح القائمة", "Open the menu");
-    }
-
-    protected override void WndProc(ref Message m)
-    {
-        base.WndProc(ref m);
-        if (m.Msg == Native.WM_DISPLAYCHANGE && turning && Keeper.Now().Width < Keeper.Now().Height) Done(Words.Of("تم", "Done"), Keeper.Now());
-    }
-}
-
-// How to have the desktop turn with the phone, or stay as it is: PocketNT does that, and only its own menu can tell it to. A program in a window
-// of its own is an app of Android's for that, with Android's own lock.
-sealed class Turning : Dialog
-{
-    public Turning() : base(Words.Of("قلب الشاشة وقفلها", "Turn or lock the screen"), 360, 384)
-    {
-        Label what = new Label();
-        Button go = new Button(), close = new Button();
-        Put(what, Words.Of("افتحوا القائمة، ثم «العرض»، واختاروا من «اتجاه سطح المكتب»، ثم «تطبيق»:\n\n«حسب وضعية الهاتف»: تنقلب مع الجوال.\n\n«أفقي»: قفل بالعرض، وما تنقلب لو وقّفتوا الجوال.\n\n«عمودي»: قفل بالطول.\n\nأو لبرنامج واحد، مثل فيديو: افتحوه، ومن القائمة اختاروا «نافذة مستقلة». وقفل أندرويد يمشي عليها.",
-            "Open the menu, then Display. Choose under \"How the desktop lies\", then Apply:\n\n\"As the phone is held\": it turns with the phone.\n\n\"Landscape\": locked on its side, also when you hold the phone upright.\n\n\"Portrait\": locked upright.\n\nOr for one program, such as a video: open it and choose \"Window of its own\" in the menu. Android's own lock works for that."), 20, 14, 320, 304);
-        Put(go, Words.Of("فتح القائمة", "Open the menu"), 190, 326, 150, 42);
-        Put(close, Words.Of("إغلاق", "Close"), 20, 326, 150, 42);
-        go.Click += delegate { PocketNT.ShowMenu(); };
-        close.Click += delegate { Close(); };
-        AcceptButton = go;
-        CancelButton = close;
-    }
-}
-
-sealed class Panel : Dialog
-{
-    private readonly Keeper keeper;
-    private readonly CheckBox turnBox = new CheckBox(), askBox = new CheckBox(), pressBox = new CheckBox(), sidewaysBox = new CheckBox(), touchBox = new CheckBox();
-    private readonly CheckBox screenOffBox = new CheckBox(), topBox = new CheckBox(), clockBox = new CheckBox(), signsBox = new CheckBox(), buttonsBox = new CheckBox();
-    // Not checked by a click but by what the keeper does then; those of one window would otherwise all be one choice.
-    private readonly RadioButton right = Choice(), left = Choice(), above = Choice(), instead = Choice(), backLeft = Choice(), backRight = Choice();
-    private readonly Button lower = new Button(), higher = new Button(), larger = new Button(), smaller = new Button();
-    private readonly Label amount = new Label(), size = new Label();
-
-    private static RadioButton Choice() { return new RadioButton { AutoCheck = false }; }
-
-    public Panel(Keeper keeper) : base(Setup.Name, 360, 818)
-    {
-        this.keeper = keeper;
-        Label about = new Label();
-        Button close = new Button(), stop = new Button(), other = new Button(), turn = new Button();
-        Put(topBox, Words.Of("قفل مكان الكاميرا بخط أسود", "Black bar at the camera"), 20, 12, 320, 36);
-        Put(lower, Words.Of("أعرض", "Taller"), 240, 50, 100, 42);
-        Put(amount, "", 130, 50, 100, 42);
-        Put(higher, Words.Of("أنحف", "Shorter"), 20, 50, 100, 42);
-        Put(clockBox, Words.Of("الساعة والتاريخ في الخط الأسود", "Time and date in the black bar"), 20, 100, 320, 36);
-        // These two stay on the side that they are about.
-        Put(right, Words.Of("يمين الكاميرا", "Right of it"), Words.English ? 34 : 180, 136, 136, 36);
-        Put(left, Words.Of("يسار الكاميرا", "Left of it"), Words.English ? 180 : 34, 136, 136, 36);
-        Put(signsBox, Words.Of("الواي فاي والبطارية جنبها", "Wi-Fi and battery beside them"), 20, 176, 320, 36);
-        Put(buttonsBox, Words.Of("أزرار الرجوع والرئيسية والبرامج", "Back, Home and Recents buttons"), 20, 220, 320, 36);
-        Put(above, Words.Of("فوق الشريط", "Above taskbar"), 180, 256, 136, 36);
-        Put(instead, Words.Of("بدل الشريط", "Instead of it"), 34, 256, 136, 36);
-        Put(larger, Words.Of("أكبر", "Larger"), 240, 298, 100, 42);
-        Put(size, "", 130, 298, 100, 42);
-        Put(smaller, Words.Of("أصغر", "Smaller"), 20, 298, 100, 42);
-        Put(backRight, Words.Of("الرجوع يمين", "Back at right"), Words.English ? 34 : 180, 344, 136, 36);
-        Put(backLeft, Words.Of("الرجوع يسار", "Back at left"), Words.English ? 180 : 34, 344, 136, 36);
-        Put(pressBox, Words.Of("تأثير عند ضغط الأزرار", "Buttons light up when pressed"), 20, 384, 320, 36);
-        Put(turnBox, Words.Of("زر قلب الشاشة", "Button to turn the screen"), 20, 424, 320, 36);
-        Put(askBox, Words.Of("زر القائمة يعطي خيارين", "Menu button offers both settings"), 20, 464, 320, 36);
-        Put(sidewaysBox, Words.Of("إخفاء الأزرار مع الفيديو بالعرض", "Hide buttons for sideways video"), 20, 504, 320, 36);
-        Put(touchBox, Words.Of("دائرة مكان كل لمسة", "Circle where you tap"), 20, 544, 320, 36);
-        Put(screenOffBox, Words.Of("متابعة العمل والشاشة مطفأة", "Keep working with the screen off"), 20, 588, 320, 36);
-        Put(about, Words.Of("يستهلك البطارية أكثر. أوقفوه إذا ما عندكم شغل يكمّل والشاشة مطفأة.", "Uses more battery. Turn it off when nothing has to go on while the screen is off."), 20, 628, 320, 68);
-        Put(turn, Words.Of("قلب الشاشة", "Turn the screen"), 190, 706, 150, 42);
-        Put(other, Words.Other, 20, 706, 150, 42);
-        Put(close, Words.Of("تم", "Done"), 210, 758, 130, 42);
-        Put(stop, Words.Of("إيقاف البرنامج", "Stop WindowKeeper"), 20, 758, 180, 42);
-        turn.Enabled = PocketNT.Here;
-        amount.TextAlign = size.TextAlign = ContentAlignment.MiddleCenter;
-        about.ForeColor = SystemColors.GrayText;
-        Match();
-        topBox.CheckedChanged += delegate { keeper.SetTop(topBox.Checked, keeper.Top); };
-        lower.Click += delegate { keeper.SetTop(true, keeper.Top + 10); };
-        higher.Click += delegate { keeper.SetTop(true, keeper.Top - 10); };
-        clockBox.CheckedChanged += delegate { keeper.SetClock(clockBox.Checked, keeper.ClockLeft); };
-        right.Click += delegate { keeper.SetClock(keeper.ClockOn, false); };
-        left.Click += delegate { keeper.SetClock(keeper.ClockOn, true); };
-        signsBox.CheckedChanged += delegate { keeper.SetSigns(signsBox.Checked); };
-        buttonsBox.CheckedChanged += delegate { keeper.SetButtons(buttonsBox.Checked, keeper.ButtonSize); };
-        above.Click += delegate { keeper.SetInstead(false); };
-        instead.Click += delegate { keeper.SetInstead(true); };
-        larger.Click += delegate { keeper.SetButtons(true, keeper.ButtonSize + 10); };
-        smaller.Click += delegate { keeper.SetButtons(true, keeper.ButtonSize - 10); };
-        backLeft.Click += delegate { keeper.SetBack(false); };
-        backRight.Click += delegate { keeper.SetBack(true); };
-        pressBox.CheckedChanged += delegate { keeper.SetPress(pressBox.Checked); };
-        sidewaysBox.CheckedChanged += delegate { keeper.SetSideways(sidewaysBox.Checked); };
-        touchBox.CheckedChanged += delegate { keeper.SetTouch(touchBox.Checked); };
-        turnBox.CheckedChanged += delegate { keeper.SetTurnButton(turnBox.Checked); };
-        askBox.CheckedChanged += delegate { keeper.SetAsk(askBox.Checked); };
-        turn.Click += delegate { keeper.ShowTurning(); };
-        screenOffBox.CheckedChanged += delegate { keeper.SetScreenOff(screenOffBox.Checked); };
-        close.Click += delegate { Close(); };
-        stop.Click += delegate { keeper.End(); };
-        other.Click += delegate { Native.PostMessage(keeper.Handle, Native.WM_LANGUAGE, new IntPtr(Words.English ? 0 : 1), IntPtr.Zero); };  // this window goes then
-        AcceptButton = CancelButton = close;
-        // On its side the screen may be too low for all of it.
-        int room = Keeper.WorkArea().Height - SizeFromClientSize(Size.Empty).Height;  // not by Height: Windows Forms cuts that to the screen's
-        if (ClientSize.Height <= room) return;
-        AutoScroll = true;
-        AutoScrollMargin = new Size(0, close.Height / 3);
-        ClientSize = new Size(ClientSize.Width + SystemInformation.VerticalScrollBarWidth, room);
-    }
-
-    public void Match()  // to what the keeper does
-    {
-        topBox.Checked = lower.Enabled = higher.Enabled = keeper.TopFree;
-        amount.Text = keeper.Top.ToString();
-        clockBox.Enabled = signsBox.Enabled = keeper.TopFree || (keeper.ButtonsOn && keeper.Instead);
-        clockBox.Checked = keeper.ClockOn;
-        signsBox.Checked = keeper.SignsOn;
-        right.Enabled = left.Enabled = keeper.TopFree && (keeper.ClockOn || keeper.SignsOn);
-        left.Checked = keeper.ClockLeft;
-        right.Checked = !keeper.ClockLeft;
-        buttonsBox.Checked = larger.Enabled = smaller.Enabled = above.Enabled = instead.Enabled = sidewaysBox.Enabled = pressBox.Enabled = backLeft.Enabled = backRight.Enabled = keeper.ButtonsOn;
-        backRight.Checked = keeper.BackRight;
-        backLeft.Checked = !keeper.BackRight;
-        pressBox.Checked = keeper.PressOn;
-        turnBox.Enabled = askBox.Enabled = keeper.ButtonsOn && PocketNT.Here;
-        turnBox.Checked = keeper.TurnButton;
-        askBox.Checked = keeper.AskOn;
-        sidewaysBox.Checked = keeper.Sideways;
-        touchBox.Checked = keeper.TouchOn;
-        instead.Checked = keeper.Instead;
-        above.Checked = !keeper.Instead;
-        size.Text = keeper.ButtonSize + "%";
-        screenOffBox.Checked = keeper.ScreenOff;
-    }
-}
 // Those on the desktop take no notice of the work area.
 static class Icons
 {
@@ -1000,7 +772,7 @@ sealed class TopBar : Bar
     private readonly Action settings;
     private bool clock, left, signs, pressed;
 
-    public TopBar(Action settings) : base("WindowKeeper bar")
+    public TopBar(Action settings) : base("WinDrKeeper bar")
     {
         this.settings = settings;
         DoubleBuffered = ResizeRedraw = true;
@@ -1015,11 +787,12 @@ sealed class TopBar : Bar
         Invalidate();
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) { Draw(e.Graphics, Width, Height, e.Graphics.DpiX / 96, clock, left, signs); }
+
+    public static void Draw(Graphics g, int Width, int Height, float scale, bool clock, bool left, bool signs)  // in the settings, too
     {
-        Graphics g = e.Graphics;
         Color faint = Color.FromArgb(190, 190, 190);
-        float size = Math.Min(Height * 0.5f, 13 * g.DpiX / 96), edge = Height * 0.7f, room = Width / 2f - Height - edge;  // the screen's corners are round
+        float size = Math.Min(Height * 0.5f, 13 * scale), edge = Height * 0.7f, room = Width / 2f - Height - edge;  // the screen's corners are round
         RectangleF atLeft = new RectangleF(edge, 0, room, Height), atRight = new RectangleF(Width - edge - room, 0, room, Height);
         if (clock) Status.Draw(g, left ? atLeft : atRight, !left, true, false, size, Color.White, faint);
         if (signs) Status.Draw(g, left ? atRight : atLeft, left, false, true, size, Color.White, faint);
@@ -1040,7 +813,7 @@ sealed class Cap : Bar
 {
     private Rectangle taskbar;
 
-    public Cap() : base("WindowKeeper cap") { }
+    public Cap() : base("WinDrKeeper cap") { }
 
     private static int Dip(int size, float dpi) { return (int)Math.Round(size * dpi / 96); }
 
@@ -1116,7 +889,7 @@ sealed class Touch : Bar
     private IntPtr dc, picture, before;
     private Native.POINT at, size;
 
-    public Touch() : base("WindowKeeper touch")
+    public Touch() : base("WinDrKeeper touch")
     {
         fading = new Fading(Look);
     }
@@ -1132,22 +905,26 @@ sealed class Touch : Bar
     }
 
     // Seen on what is light and on what is dark.
+    public static void Circle(Graphics g, PointF centre, float across)
+    {
+        float line = across / 22f, wide = across - 3 * line, x = centre.X - wide / 2, y = centre.Y - wide / 2;
+        using (Brush inside = new SolidBrush(Color.FromArgb(120, 240, 138, 58)))
+        using (Pen dark = new Pen(Color.FromArgb(120, 90, 40, 0), line * 2))
+        using (Pen light = new Pen(Color.FromArgb(235, 255, 255, 255), line))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.FillEllipse(inside, x, y, wide, wide);
+            g.DrawEllipse(dark, x, y, wide, wide);
+            g.DrawEllipse(light, x, y, wide, wide);
+        }
+    }
+
     private void Draw()
     {
         using (Graphics screen = Graphics.FromHwnd(IntPtr.Zero)) size.X = size.Y = (int)(54 * screen.DpiX / 96);
         using (Bitmap b = new Bitmap(size.X, size.Y, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
         {
-            float line = size.X / 22f, edge = line * 1.5f, wide = size.X - 2 * edge;
-            using (Graphics g = Graphics.FromImage(b))
-            using (Brush inside = new SolidBrush(Color.FromArgb(110, 0, 120, 215)))
-            using (Pen dark = new Pen(Color.FromArgb(120, 0, 50, 100), line * 2))
-            using (Pen light = new Pen(Color.FromArgb(235, 255, 255, 255), line))
-            {
-                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                g.FillEllipse(inside, edge, edge, wide, wide);
-                g.DrawEllipse(dark, edge, edge, wide, wide);
-                g.DrawEllipse(light, edge, edge, wide, wide);
-            }
+            using (Graphics g = Graphics.FromImage(b)) Circle(g, new PointF(size.X / 2f, size.Y / 2f), size.X);
             picture = b.GetHbitmap(Color.FromArgb(0));
         }
         dc = Native.CreateCompatibleDC(IntPtr.Zero);
@@ -1206,7 +983,7 @@ sealed class Buttons : Bar
     public bool Away { get; private set; }  // only the handle is there
     public bool Aside { get; private set; }  // that is so for a program with the whole screen, and only as long as it has that
 
-    public Buttons(Action changed, Action settings, Action turning) : base("WindowKeeper buttons")
+    public Buttons(Action changed, Action settings, Action turning) : base("WinDrKeeper buttons")
     {
         this.turning = turning;
         this.changed = changed;
@@ -1257,7 +1034,7 @@ sealed class Buttons : Bar
         light = now;
         BackColor = now ? Color.FromArgb(243, 243, 243) : Color.FromArgb(28, 28, 28);
         line = now ? Color.FromArgb(200, 200, 200) : Color.FromArgb(66, 66, 66);
-        strong = now ? Color.FromArgb(140, 198, 250) : Color.FromArgb(0, 103, 192);
+        strong = now ? Color.FromArgb(250, 205, 165) : Color.FromArgb(158, 82, 26);
         sign = now ? Color.FromArgb(27, 27, 27) : Color.FromArgb(242, 242, 242);
         faint = now ? Color.FromArgb(96, 96, 96) : Color.FromArgb(160, 160, 160);
         accent = now ? Color.FromArgb(0, 103, 192) : Color.FromArgb(76, 194, 255);
@@ -1307,31 +1084,44 @@ sealed class Buttons : Bar
 
     // Home is in the middle, with back and the open windows beside it. Turning, or else the settings, and the arrow are at the right end; at the left
     // one is Start, if they are in the taskbar's place, and the menu, with an arrow where it offers these settings, too.
-    private int Side { get { return Math.Min(instead ? Height : Height * 5 / 4, Width / 8); } }
-    private float Third { get { return Math.Min((Width - 4 * Side) / 3f, 5 * Height); } }
+    private Size drawn;  // empty for its own size
+    private int Wide { get { return drawn.IsEmpty ? Width : drawn.Width; } }
+    private int High { get { return drawn.IsEmpty ? Height : drawn.Height; } }
+    private int Side { get { return Math.Min(instead ? High : High * 5 / 4, Wide / 8); } }
+    private float Third { get { return Math.Min((Wide - 4 * Side) / 3f, 5 * High); } }
     private float Middle(int button)
     {
-        if (button == Arrow) return Width - Side / 2f;
-        if (button == Gear || button == Turn) return Width - Side * 1.5f;
+        if (button == Arrow) return Wide - Side / 2f;
+        if (button == Gear || button == Turn) return Wide - Side * 1.5f;
         if (button == Start) return Side / 2f;
         if (button == Menu_) return instead ? Side * 1.5f : Side / 2f;
-        return Width / 2f + (backRight ? 1 - button : button - 1) * Third;
+        return Wide / 2f + (backRight ? 1 - button : button - 1) * Third;
     }
 
     private RectangleF InfoRoom  // empty if there is not enough
     {
         get
         {
-            float from = Width / 2f + Third + Height, to = Width - 2 * Side - Height * 0.1f;
-            return instead && (clock || signs) && to - from > 3 * Height ? new RectangleF(from, 0, to - from, Height) : RectangleF.Empty;
+            float from = Wide / 2f + Third + High, to = Wide - 2 * Side - High * 0.1f;
+            return instead && (clock || signs) && to - from > 3 * High ? new RectangleF(from, 0, to - from, High) : RectangleF.Empty;
         }
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) { Draw(e.Graphics, e.Graphics.DpiX / 96); }
+
+    // As it would be at that size, for the settings.
+    public void DrawAs(Graphics g, Size size, float scale)
     {
-        Graphics g = e.Graphics;
+        drawn = size;
+        using (Brush back = new SolidBrush(BackColor)) g.FillRectangle(back, 0, 0, size.Width, size.Height);
+        Draw(g, scale);
+        drawn = Size.Empty;
+    }
+
+    private void Draw(Graphics g, float scale)
+    {
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        float h = Height, y = h / 2, r = h * 0.2f, still = fading.Strength;
+        float h = High, y = h / 2, r = h * 0.2f, still = fading.Strength;
         using (Pen pen = new Pen(Away ? Shade(sign, accent, pressed >= 0 && lights ? 1 : still) : sign, Away ? h / 7 : h / 22))
         using (Pen edge = new Pen(line))
         using (Brush held = new SolidBrush(strong))
@@ -1342,10 +1132,10 @@ sealed class Buttons : Bar
             pen.StartCap = pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
             if (Away)
             {
-                g.DrawLine(pen, Width * 0.25f, y, Width * 0.75f, y);
+                g.DrawLine(pen, Wide * 0.25f, y, Wide * 0.75f, y);
                 return;
             }
-            g.DrawLine(edge, 0, 0, Width, 0);
+            g.DrawLine(edge, 0, 0, Wide, 0);
             for (int i = 0; i <= Turn; ++i)
             {
                 if (i == Info || i == (turns ? Gear : Turn) || (i == Menu_ && !PocketNT.Here) || (i == Start && !instead)) continue;
@@ -1378,7 +1168,7 @@ sealed class Buttons : Bar
         RectangleF room = InfoRoom;
         if (room.IsEmpty) return;
         float lit = pressed == Info && lights ? 1 : tapped == Info ? still : 0;
-        Status.Draw(g, room, true, clock, signs, Math.Min(h * 0.4f, 13 * g.DpiX / 96), Shade(sign, accent, lit), Shade(faint, accent, lit));
+        Status.Draw(g, room, true, clock, signs, Math.Min(h * 0.4f, 13 * scale), Shade(sign, accent, lit), Shade(faint, accent, lit));
     }
 
     // A phone between upright and on its side, with an arrow at two of its corners.
@@ -1478,8 +1268,8 @@ sealed class Buttons : Bar
     private static IntPtr Both()
     {
         IntPtr menu = Native.CreatePopupMenu();
-        if (PocketNT.Here) Native.AppendMenu(menu, 0, new IntPtr(1), Words.Of("إعدادات PocketNT", "PocketNT settings"));
-        Native.AppendMenu(menu, 0, new IntPtr(2), Words.Of("إعدادات WindowKeeper", "WindowKeeper settings"));
+        if (PocketNT.Here) Native.AppendMenu(menu, 0, new IntPtr(1), "PocketNT settings");
+        Native.AppendMenu(menu, 0, new IntPtr(2), "WinDrKeeper settings");
         return menu;
     }
 
@@ -1494,19 +1284,19 @@ sealed class Buttons : Bar
         const int Separator = 0x800;
         IntPtr menu = Both();
         Native.AppendMenu(menu, Separator, IntPtr.Zero, null);
-        Native.AppendMenu(menu, 0, new IntPtr(3), Words.Of("الإشعارات", "Notifications"));
-        Native.AppendMenu(menu, 0, new IntPtr(4), Words.Of("مستكشف الملفات", "File Explorer"));
-        Native.AppendMenu(menu, 0, new IntPtr(5), Words.Of("إدارة المهام", "Task Manager"));
-        Native.AppendMenu(menu, 0, new IntPtr(6), Words.Of("تشغيل برنامج", "Run"));
+        Native.AppendMenu(menu, 0, new IntPtr(3), "Notifications");
+        Native.AppendMenu(menu, 0, new IntPtr(4), "File Explorer");
+        Native.AppendMenu(menu, 0, new IntPtr(5), "Task Manager");
+        Native.AppendMenu(menu, 0, new IntPtr(6), "Run");
         Offer(menu, Left);
     }
 
     private void Offer(IntPtr menu, int x)
     {
-        const int ReturnCommand = 0x100, Above = 0x20, ReadsFromRight = 0x8000, MenuFromRight = 8;
+        const int ReturnCommand = 0x100, Above = 0x20;
         IntPtr before = Native.GetForegroundWindow();
         Native.SetForegroundWindow(Handle);  // else a tap elsewhere would not close it
-        int chosen = Native.TrackPopupMenu(menu, ReturnCommand | Above | (Words.English ? 0 : ReadsFromRight | MenuFromRight), x, Top, 0, Handle, IntPtr.Zero);
+        int chosen = Native.TrackPopupMenu(menu, ReturnCommand | Above, x, Top, 0, Handle, IntPtr.Zero);
         Native.DestroyMenu(menu);
         if (Native.GetForegroundWindow() == Handle && Native.IsWindowVisible(before)) Native.SetForegroundWindow(before);
         if (chosen == 1) PocketNT.ShowMenu();
@@ -1587,7 +1377,7 @@ sealed class Keeper : NativeWindow
     private Rectangle frontAt, correctedAt;  // where they were
     private readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer();
     private DateTime seen = DateTime.UtcNow;
-    public const string Title = "WindowKeeper background window", Single = @"Local\WindowKeeper";
+    public const string Title = "WinDrKeeper background window", Single = @"Local\WinDrKeeper";
     private readonly System.Windows.Forms.Timer settle = new System.Windows.Forms.Timer();
     private Size screen = Now();  // before the next turn
     private int turned = Environment.TickCount - 2000;
@@ -1810,18 +1600,6 @@ sealed class Keeper : NativeWindow
         }
         if ((buttons & Up) == 0 || now - downTime > AtOnce) return;
         if (!this.buttons.Visible || !this.buttons.Bounds.Contains(downAt)) touch.Tap(downAt);  // those show it themselves
-    }
-
-    private void Speak(bool english)
-    {
-        if (english == Words.English) return;
-        Settings.English = Words.English = english;
-        if (how != null) how.Close();
-        if (panel == null) return;
-        Point at = panel.Location;
-        panel.Close();
-        ShowPanel();
-        panel.Location = at;
     }
 
     public void End() { Native.PostMessage(Handle, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); }
@@ -2049,11 +1827,6 @@ sealed class Keeper : NativeWindow
         else if (m.Msg == Native.WM_SIGNS)
         {
             SetSigns(m.WParam != IntPtr.Zero);
-            return;
-        }
-        else if (m.Msg == Native.WM_LANGUAGE)
-        {
-            Speak(m.WParam != IntPtr.Zero);
             return;
         }
         else if (m.Msg == Native.WM_CLOCK)
@@ -2335,13 +2108,6 @@ static class Program
             if (message == Native.WM_ASK) Settings.Ask = on;
             return 0;
         }
-        if (args.Length > 1 && args[0] == "--language")
-        {
-            IntPtr there = Native.FindWindow(null, Keeper.Title);
-            if (there != IntPtr.Zero) return Native.PostMessage(there, Native.WM_LANGUAGE, new IntPtr(args[1] == "en" ? 1 : 0), IntPtr.Zero) ? 0 : 1;
-            Settings.English = args[1] == "en";
-            return 0;
-        }
         if (args.Length > 1 && args[0] == "--clock")
         {
             bool on = args[1] != "off";
@@ -2380,9 +2146,8 @@ static class Program
         }
         if (asked == "--uninstall")
         {
-            MessageBoxOptions reading = Words.English ? 0 : MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign;
             bool quiet = args.Length > 1 && args[1] == "--quiet";
-            if (!quiet && MessageBox.Show(Words.Of("إزالة WindowKeeper وإعداداته؟", "Remove WindowKeeper and its settings?"), Setup.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2, reading) != DialogResult.Yes) return 1;
+            if (!quiet && !Question.Ask("Remove WinDrKeeper?", "Its buttons, the bar at the camera and its settings go. Nothing else changes.", "Remove")) return 1;
             Setup.Uninstall();
             return 0;
         }

@@ -1,178 +1,87 @@
-# WindowKeeper
+# WinDrKeeper
 
-[English](#in-english)
+[بالعربي](#بالعربي)
 
-![أزرار أندرويد على ويندوز الجوال](images/1-cover.png)
+![Android buttons for Windows on your phone](images/1-cover.png)
 
-<div dir="rtl">
+An add-on for Windows running on a phone in [PocketNT](https://github.com/everettjf/PocketNT). It adds Android's buttons, keeps programs clear of the camera, and keeps windows on the screen. PocketNT itself stays as it is.
 
-أداة صغيرة لويندوز اللي يشتغل على الجوال داخل [PocketNT](https://github.com/everettjf/PocketNT). تشتغل معه مثل ما هو، بدون أي تعديل عليه.
+**[Download WinDrKeeper-Setup.exe](../../releases/latest)**
 
-## التثبيت والتحديث
+## Install and update
 
-1. نزّلوا `WindowKeeper-Setup.exe` من [صفحة الإصدارات](../../releases/latest).
-2. افتحوه واضغطوا "تثبيت".
-3. إذا كانت الشاشة بالعرض، يطلع لكم زر "فتح القائمة". منها: العرض، ثم اتجاه سطح المكتب، ثم عمودي، ثم تطبيق. هذا الخيار من PocketNT نفسه، وما يقدر برنامج داخل ويندوز يغيّره عنكم.
+![One file, one tap](images/5-setup.png)
 
-التحديث بنفس الطريقة: افتحوا ملف النسخة الجديدة واضغطوا "تحديث"، والإعدادات تبقى مثل ما هي.
+Open the file inside Windows on the phone and choose **Install**. It installs for the current user, starts with Windows, and keeps your settings when you update. The file is not signed, so Windows may warn about it.
 
-النوافذ بالعربي أو بالإنجليزي حسب لغة ويندوز، وفيها زر يبدّل اللغة، في التثبيت وفي الإعدادات. واللي يحدّث من نسخة قديمة تبقى عنده بالعربي.
+If the desktop lies on its side, the setup shows the PocketNT setting that turns it upright.
 
-الملف ما عليه توقيع رقمي، فممكن ويندوز يحذّركم أول مرة تفتحونه.
+**Coming from WindowKeeper?** This is the same tool under a new name, and its version numbers start again at 0.1. The setup takes over your settings and removes WindowKeeper.
 
-## الأزرار
+## The buttons
 
-</div>
+![What each button does](images/2-buttons.png)
 
-![كل زر ووش يسوي](images/2-buttons.png)
+They stay when a program fills the screen. The arrow puts them away, and the small handle brings them back.
 
-<div dir="rtl">
+- **Menu** offers PocketNT's settings or WinDrKeeper's.
+- **Rotate** shows how to have the screen turn with the phone, and how to lock it. Without this button there is a gear in its place, which opens the settings.
+- **Start** is there when the row replaces the taskbar. A long press opens a menu with notifications, File Explorer, Task Manager and Run.
+- **Sideways video:** when a program fills the screen on its side, the row goes away by itself and comes back after it.
+- **Taps you can see:** a button lights up when you press it, and a small circle shows where a finger tapped anywhere else.
 
-الأزرار تبقى حتى مع ملء الشاشة. السهم يخفيها، والمقبض الصغير تحت يرجّعها.
+## The camera
 
-- **زر القائمة ☰:** عليه سهم، والضغط عليه يعطيكم خيارين: إعدادات PocketNT أو إعدادات WindowKeeper.
-- **زر قلب الشاشة:** يوريكم كيف تخلّون الشاشة تنقلب مع الجوال، وكيف تقفلونها.
-- **مكان زر الرجوع:** يسار أو يمين، ويتبدّل مع زر البرامج المفتوحة.
-- **تأثير الضغط:** الزر ينوّر لما تضغطونه، وتطلع دائرة صغيرة مكان كل لمسة على الشاشة.
+![Nothing hides under the camera](images/3-camera.png)
 
-كل وحدة منها لها خيار في الإعدادات. وإذا طفيتوا زر قلب الشاشة، يرجع مكانه ترس يفتح إعدادات WindowKeeper.
+The bar is there on an upright screen only. Its height can be set. Time and date can be on one side of the camera, Wi-Fi and battery on the other. PocketNT does not tell Windows how strong the signal is, so the Wi-Fi sign only shows whether there is a connection.
 
-## قلب الشاشة وقفلها
+## The settings
 
-القلب من PocketNT نفسه، وما يقدر برنامج داخل ويندوز يسويه عنكم. تفعّلونه مرة وحدة: من قائمة PocketNT اختاروا العرض، ثم اتجاه سطح المكتب، ثم **حسب وضعية الهاتف**، ثم تطبيق. وبعدها تنقلب الشاشة كل ما لفّيتوا الجوال.
+![See every change live](images/4-settings.png)
 
-- **القفل:** من نفس المكان اختاروا **أفقي** وتثبت بالعرض حتى لو وقّفتوا الجوال، أو **عمودي** وتثبت بالطول.
-- **لبرنامج واحد، مثل فيديو:** افتحوه، ومن قائمة PocketNT اختاروا **نافذة مستقلة**. وقتها يمشي عليه قفل أندرويد نفسه.
+They open from the menu button in the row, or from the `WinDrKeeper` shortcut on the desktop. On a screen on its side the picture and the switches are beside each other.
 
-وإذا ملأ الفيديو الشاشة وهي بالعرض، تختفي الأزرار من نفسها ويبقى المقبض الصغير، وترجع لما تطلعون من ملء الشاشة.
+**Keep working, screen off** plays silence so that Android does not stop Windows. It is experimental and uses more battery.
 
-## بدل شريط ويندوز
+WinDrKeeper also brings back windows that go over the edge of the screen. When the phone is turned they come to the middle, and when it is turned back each one gets its place and size again.
 
-</div>
+## Turning and locking the screen
 
-![بدل شريط ويندوز كامل](images/6-instead.png)
+PocketNT does this, and no program inside Windows can do it for you. In PocketNT's menu open **Display**, choose one of these under **How the desktop lies**, then **Apply**:
 
-<div dir="rtl">
+| Choice | What happens |
+|---|---|
+| As the phone is held | The screen turns with the phone |
+| Landscape | Locked on its side |
+| Portrait | Locked upright |
 
-الأزرار من البداية فوق شريط المهام. من الإعدادات اختاروا **بدل الشريط**، وتاخذ مكانه ومقاسه، ويمديكم تكبّرونها أو تصغّرونها. وإذا بغيتوا ترجعون، اختاروا **فوق الشريط**.
+For one program, such as a video, open it and choose **Window of its own** in PocketNT's menu. Android's own rotation lock works there.
 
-- **علامة ويندوز:** ضغطة تفتح قائمة ابدأ، وضغطة مطوّلة تفتح خيارات فيها إعدادات PocketNT وإعدادات WindowKeeper والإشعارات ومستكشف الملفات وإدارة المهام وتشغيل برنامج.
-- **الساعة والواي فاي والبطارية:** تنتقل للخط الأسود فوق. وإذا ما فيه خط أسود، تطلع في صف الأزرار نفسه.
-- **البرامج المفتوحة:** من زر المربع، لأن أيقوناتها كانت في الشريط.
+## Building
 
-علامة الواي فاي تبيّن إذا كنتم متصلين أو لا، أو على بيانات الجوال. قوة الإشارة ما توصل لويندوز من PocketNT.
-
-## مكان الكاميرا
-
-</div>
-
-![الكاميرا ما تغطي أزراركم](images/3-camera.png)
-
-<div dir="rtl">
-
-الخط الأسود يطلع والجوال واقف بس، وما يوصله أي برنامج.
-
-## الساعة والواي فاي والبطارية
-
-</div>
-
-![الساعة والبطارية عند الكاميرا](images/5-clock.png)
-
-<div dir="rtl">
-
-الساعة خيار، والواي فاي والبطارية خيار ثاني، وكلها مطفية من البداية. شغّلوها من الإعدادات واختاروا الساعة يمين الكاميرا أو يسارها، والواي فاي والبطارية تاخذ الجهة الثانية. والضغط عليها يفتح الإعدادات. شريط المهام في PocketNT ما فيه خيار يطفي ساعته، فالأداة تغطّيها بلون الشريط، والضغط على مكانها يفتح الإشعارات مثل قبل.
-
-## الإعدادات
-
-</div>
-
-![المقاس على كيفكم](images/4-settings.png)
-
-<div dir="rtl">
-
-تنفتح من زر القائمة ☰ في صف الأزرار، أو من اختصار `WindowKeeper` على سطح المكتب. وفيها غير اللي فوق:
-
-- **أعرض وأنحف:** ارتفاع خط الكاميرا، عشر نقاط كل ضغطة.
-- **متابعة العمل والشاشة مطفأة:** تشغّل صوت صامت عشان ما يوقف أندرويد الشغل. تجريبية، وتستهلك البطارية أكثر.
-
-والأداة ترجّع أي نافذة تطلع عن حافة الشاشة. وبعد لف الجوال تجي النوافذ في النص، وإذا رجّعتوه ترجع كل نافذة لمكانها وحجمها.
-
-الإزالة من قائمة البرامج المثبّتة في إعدادات ويندوز.
-
-</div>
-
----
-
-## In English
-
-![Android buttons for Windows on a phone](images/1-cover-en.png)
-
-A small add-on for Windows running on a phone in [PocketNT](https://github.com/everettjf/PocketNT). It works with PocketNT as it is.
-
-### Install and update
-
-Get `WindowKeeper-Setup.exe` from the [latest release](../../releases/latest) and open it. It installs for the current user, and updates what is there while keeping the settings. If the desktop lies on its side, the setup leads to PocketNT's own setting for an upright one. The file is not signed, so Windows may warn about it. Its windows are in English or Arabic, as Windows is; a button in the setup and in the settings changes that. After an update from a version before 1.3.0 they stay in Arabic until you change it.
-
-### The buttons
-
-![What each button does](images/2-buttons-en.png)
-
-They stay when a program fills the screen. The arrow puts them away and the small handle brings them back.
-
-- **The menu button ☰** has a small arrow and offers two choices: PocketNT's settings or WindowKeeper's.
-- **The turn button** shows how to have the screen turn with the phone, and how to lock it.
-- **Back** can be at the left or at the right; the open windows are at the other side.
-- **Pressing:** a button lights up when you press it, and a small circle shows where a finger tapped anywhere on the screen.
-
-Each of these has its own option in the settings. Without the turn button there is a gear in its place, which opens WindowKeeper's settings.
-
-### Turning and locking the screen
-
-PocketNT does that, and no program inside Windows can do it for you. Choose it once: in PocketNT's menu, Display, then How the desktop lies, then **As the phone is held**, then Apply. From then on the screen turns whenever you turn the phone.
-
-- **To lock it,** choose **Landscape** in the same place: it stays on its side, also when you hold the phone upright. **Portrait** keeps it upright.
-- **For one program, such as a video,** open it and choose **Window of its own** in PocketNT's menu. Android's own rotation lock works for that window.
-
-When a video fills the screen on its side, the buttons go away by themselves and leave the small handle. They come back when it no longer fills the screen.
-
-### In place of the taskbar
-
-![Replaces the whole taskbar](images/6-instead-en.png)
-
-At first the buttons are above the taskbar. The option **Instead of it** in the settings puts them in its place, as large as it was, and their size can still be changed; **Above taskbar** puts them back above it.
-
-- **The Windows sign:** a tap opens Start. A long press opens a menu with PocketNT's settings, WindowKeeper's settings, the notifications, File Explorer, Task Manager and Run.
-- **Clock, Wi-Fi and battery:** they move to the black bar at the top, or into the row itself where there is no such bar.
-- **Open windows:** they are behind the square button, as the taskbar's icons are covered.
-
-The Wi-Fi sign shows whether there is a connection, and whether it is Wi-Fi or mobile data. PocketNT does not tell Windows how strong the signal is.
-
-### The camera
-
-![No button under the camera](images/3-camera-en.png)
-
-The black bar is there on an upright screen only, and no window reaches it. Its height can be set.
-
-### Clock, Wi-Fi and battery
-
-![Clock and battery beside the camera](images/5-clock-en.png)
-
-Two options, both off at first: the clock on one side of the camera, Wi-Fi and battery on the other. A tap on them opens the settings. PocketNT's taskbar has no way to turn its own clock off, so WindowKeeper covers it with the taskbar's colour; a tap there still opens the notifications.
-
-### The settings
-
-![Any size you like](images/4-settings-en.png)
-
-They open from the menu button ☰ in the row or from the `WindowKeeper` shortcut on the desktop. From the top: the bar at the camera and its height, the clock and its side, Wi-Fi and battery, the buttons, above the taskbar or in its place, their size, the side of the back button, lighting up when pressed, the turn button, the two choices of the menu button, going away for a sideways video, the circle at a tap, going on with work while the phone's screen is off, and the language. Going on with the screen off plays silence so that Android does not stop Windows; it is experimental and uses more battery.
-
-WindowKeeper also puts windows back that go over the edge of the screen. When the phone is turned they come to the middle, and when it is turned back each one gets its place and size again.
-
-Tried on Windows 11 ARM64 in PocketNT 0.2.10 on one phone only.
-
-### Building
-
-`build.ps1` makes the setup file with the C# compiler that is part of Windows; nothing else is needed. The version is at the top of `WindowKeeper.cs`.
+`build.ps1` makes the setup file with the C# compiler that is part of Windows. Nothing else is needed.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
+
+The version is at the top of `WinDrKeeper.cs`, and the windows are in `Interface.cs`. The pictures here come from the program's own drawing code: `tools/shots.ps1`, then `tools/pictures.py`. The phone around them and the programs in them are drawn.
+
+---
+
+## بالعربي
+
+<div dir="rtl">
+
+أداة صغيرة لويندوز اللي يشتغل على الجوال داخل PocketNT. تضيف أزرار أندرويد (رجوع، الرئيسية، البرامج المفتوحة)، وتقفل مكان الكاميرا بخط أسود، وترجّع أي نافذة تطلع عن الشاشة. واجهتها بالإنجليزي.
+
+**التثبيت:** نزّلوا `WinDrKeeper-Setup.exe` من [صفحة الإصدارات](../../releases/latest)، وافتحوه داخل ويندوز اللي على الجوال، واضغطوا **Install**. الملف ما عليه توقيع رقمي، فممكن ويندوز يحذّركم.
+
+**عندكم WindowKeeper؟** هذي نفس الأداة باسم جديد، وترقيمها يبدأ من 0.1. التثبيت ينقل إعداداتكم ويشيل القديمة.
+
+**الإعدادات:** من زر القائمة في صف الأزرار، أو من اختصار `WinDrKeeper` على سطح المكتب. الصورة اللي فوق تتغير معكم مباشرة.
+
+**قلب الشاشة:** من قائمة PocketNT افتحوا **العرض**، ومن **اتجاه سطح المكتب** اختاروا **حسب وضعية الهاتف** أو **أفقي** أو **عمودي**، ثم **تطبيق**.
+
+</div>
