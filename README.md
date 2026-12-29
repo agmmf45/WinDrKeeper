@@ -70,6 +70,10 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 The version is at the top of `WinDrKeeper.cs`, the windows are in `Interface.cs`, and updating is in `Update.cs`. `tools/sign.ps1` signs a setup file for a release. If you publish a build of your own, make a key of your own with it and change the address and the key in `Update.cs`. The pictures here come from the program's own drawing code: `tools/shots.ps1`, then `tools/pictures.py`. The phone around them and the programs in them are drawn.
 
+## License
+
+[GPL-3.0](LICENSE), like PocketNT.
+
 ---
 
 ## بالعربي
