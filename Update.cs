@@ -140,13 +140,39 @@ static class Updater
         }
     }
 
+    private static bool Open()  // whether the settings are on the screen; a folder may have the same title
+    {
+        int keeper, owner;
+        Native.GetWindowThreadProcessId(Native.FindWindow(null, Keeper.Title), out keeper);
+        for (IntPtr w = IntPtr.Zero; (w = Native.FindWindowEx(IntPtr.Zero, w, null, Setup.Name)) != IntPtr.Zero; )
+        {
+            Native.GetWindowThreadProcessId(w, out owner);
+            if (owner == keeper && keeper != 0 && Native.IsWindowVisible(w)) return true;
+        }
+        return false;
+    }
+
+    private static void Show()  // them again, now of the new version
+    {
+        for (int i = 0; i < 50; ++i, Thread.Sleep(200))
+        {
+            IntPtr keeper = Native.FindWindow(null, Keeper.Title);
+            if (keeper == IntPtr.Zero) continue;
+            Native.AllowSetForegroundWindow(-1);
+            Native.PostMessage(keeper, Native.WM_SHOW_WINDOW, new IntPtr(1), IntPtr.Zero);
+            return;
+        }
+    }
+
     // In the setup that was fetched: like Install, but the buttons come back in any case.
     public static void Renew()
     {
         try
         {
+            bool open = Open();
             Setup.Install();
             Log.Add("updated to " + Setup.Version);
+            if (open) Show();
             return;
         }
         catch (Exception e) { Log.Add("the update did not finish: " + e.Message); }

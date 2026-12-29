@@ -61,8 +61,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("WinDrKeeper")]
 [assembly: AssemblyProduct("WinDrKeeper")]
 [assembly: AssemblyDescription("Android-style buttons and a camera bar for Windows on a phone")]
-[assembly: AssemblyVersion("1.5.2.0")]
-[assembly: AssemblyFileVersion("1.5.2.0")]
+[assembly: AssemblyVersion("1.5.3.0")]
+[assembly: AssemblyFileVersion("1.5.3.0")]
 
 static class Native
 {
@@ -1892,6 +1892,7 @@ sealed class Keeper : NativeWindow
         else if (m.Msg == Native.WM_SHOW_WINDOW)
         {
             ShowPanel();
+            if (m.WParam == new IntPtr(1)) panel.Updated();
             return;
         }
         else if (m.Msg == Native.WM_CLOSE)

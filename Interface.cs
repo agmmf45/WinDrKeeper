@@ -837,6 +837,12 @@ sealed class Panel : Dialog
 
     public void Looked(int result) { updateWord.Text = result == Updater.Current ? "Up to date" : result == Updater.Coming ? "Updating..." : "Could not check"; }
 
+    public void Updated()
+    {
+        Turn(2);
+        updateWord.Text = "Updated to " + Setup.Version;
+    }
+
     public void Match()  // to what the keeper does
     {
         top.Checked = heightWord.Enabled = lower.Enabled = higher.Enabled = height.Enabled = keeper.TopFree;
