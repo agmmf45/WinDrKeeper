@@ -3,7 +3,8 @@
 // It runs inside Windows and changes nothing of PocketNT.
 //
 // At the camera there is a black bar as wide as the screen, above everything: programs begin below it, and what fills the screen
-// is covered by it. A program's own buttons cannot be moved around the camera from outside.
+// is covered by it. A program's own buttons cannot be moved around the camera from outside. It can have the time and the date,
+// at either side of the camera; then those in PocketNT's taskbar, which cannot be turned off, are covered with its colour.
 //
 // Above the taskbar there are Android's three buttons: back (Alt+Left), home (the desktop) and the open windows (PocketNT's switcher).
 // Beside them is one for PocketNT's own menu, with its keyboard and mouse: nothing can be added to that menu from inside Windows.
@@ -21,7 +22,8 @@
 //                                         would be nicer, but PocketNT takes none from any program (Shell_NotifyIcon fails).
 //   WindowKeeper.exe --screen-off on|off  whether to go on with the screen off, as in its window
 //   WindowKeeper.exe --top on|off|PIXELS  how high the bar at the camera is, on an upright screen; as in its window
-//   WindowKeeper.exe --buttons on|off     whether the three buttons are there, as in its window
+//   WindowKeeper.exe --buttons on|off|PERCENT  whether the three buttons are there, and how large; as in its window
+//   WindowKeeper.exe --clock on|off|right|left  whether the time and the date are in that bar, and where; as in its window
 //   WindowKeeper.exe --stop               ends the one in the background
 // For tests, as if the screen had been that large before:
 //   WindowKeeper.exe --from 3120x1440        stays in the background, too
@@ -41,8 +43,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("WindowKeeper")]
 [assembly: AssemblyProduct("WindowKeeper")]
 [assembly: AssemblyDescription("Keeps windows on the phone's screen and below its camera")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 static class Native
 {
@@ -84,10 +86,13 @@ static class Native
 
     [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string name, uint access, int share, IntPtr security, int how, int flags, IntPtr like);
     [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle device, int code, string given, int givenSize, IntPtr result, int resultSize, out int got, IntPtr overlapped);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern int GetTimeFormatEx(string locale, int flags, IntPtr time, string format, StringBuilder text, int size);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern int GetDateFormatEx(string locale, int flags, IntPtr date, string format, StringBuilder text, int size, string calendar);
+    [DllImport("gdi32")] public static extern int GetPixel(IntPtr dc, int x, int y);
     [DllImport("winmm")] public static extern bool PlaySound(IntPtr sound, IntPtr module, int flags);
     [DllImport("user32")] public static extern bool AllowSetForegroundWindow(int process);
 
-    public const int WM_CLOSE = 0x10, WM_DISPLAYCHANGE = 0x7E, WM_SCREEN_OFF = 0x8001, WM_SHOW_WINDOW = 0x8002, WM_TOP = 0x8003, WM_BUTTONS = 0x8004;
+    public const int WM_CLOSE = 0x10, WM_DISPLAYCHANGE = 0x7E, WM_SCREEN_OFF = 0x8001, WM_SHOW_WINDOW = 0x8002, WM_TOP = 0x8003, WM_BUTTONS = 0x8004, WM_CLOCK = 0x8005;
     public const int WS_CAPTION = 0xC00000, WS_THICKFRAME = 0x40000, WS_MINIMIZE = 0x20000000, WS_MAXIMIZE = 0x1000000, WS_CHILD = 0x40000000;
 }
 
@@ -185,6 +190,29 @@ static class Settings
         get { return !Equals(Registry.GetValue(Key, "Buttons", 1), 0); }
         set { Registry.SetValue(Key, "Buttons", value ? 1 : 0, RegistryValueKind.DWord); }
     }
+
+    public static bool Clock  // the time and the date in the bar at the camera
+    {
+        get { return Equals(Registry.GetValue(Key, "Clock", 0), 1); }
+        set { Registry.SetValue(Key, "Clock", value ? 1 : 0, RegistryValueKind.DWord); }
+    }
+
+    public static bool ClockLeft  // of the camera
+    {
+        get { return Equals(Registry.GetValue(Key, "ClockLeft", 0), 1); }
+        set { Registry.SetValue(Key, "ClockLeft", value ? 1 : 0, RegistryValueKind.DWord); }
+    }
+
+    public static int ButtonSize  // in percent of a taskbar's usual row
+    {
+        get
+        {
+            object there = Registry.GetValue(Key, "ButtonSize", null);
+            return there is int ? InSize((int)there) : 100;
+        }
+        set { Registry.SetValue(Key, "ButtonSize", InSize(value), RegistryValueKind.DWord); }
+    }
+    public static int InSize(int percent) { return Math.Max(60, Math.Min(200, percent)); }
 
     public static int Top  // in the screen's pixels
     {
@@ -438,52 +466,71 @@ sealed class Installer : Dialog
         if (m.Msg == Native.WM_DISPLAYCHANGE && turning && Keeper.Now().Width < Keeper.Now().Height) Done("تم", Keeper.Now());
     }
 }
+
 sealed class Panel : Dialog
 {
-    private readonly CheckBox screenOffBox = new CheckBox(), topBox = new CheckBox(), buttonsBox = new CheckBox();
-    private readonly Button lower = new Button(), higher = new Button();
-    private readonly Label amount = new Label();
-    private int top;
+    private readonly Keeper keeper;
+    private readonly CheckBox screenOffBox = new CheckBox(), topBox = new CheckBox(), clockBox = new CheckBox(), buttonsBox = new CheckBox();
+    private readonly RadioButton right = new RadioButton(), left = new RadioButton();
+    private readonly Button lower = new Button(), higher = new Button(), larger = new Button(), smaller = new Button();
+    private readonly Label amount = new Label(), size = new Label();
 
-    public Panel(bool screenOff, bool topFree, int top, bool buttons, Action<bool> changeScreenOff, Action<bool, int> changeTop, Action<bool> changeButtons, Action end) : base(Setup.Name, 360, 334)
+    public Panel(Keeper keeper) : base(Setup.Name, 360, 452)
     {
+        this.keeper = keeper;
         Label about = new Label();
         Button close = new Button(), stop = new Button();
-        Put(topBox, "قفل مكان الكاميرا بخط أسود", 20, 14, 320, 36);
-        Put(lower, "أعرض", 240, 54, 100, 42);
-        Put(amount, "", 130, 54, 100, 42);
-        Put(higher, "أنحف", 20, 54, 100, 42);
-        Put(buttonsBox, "أزرار الرجوع والرئيسية والبرامج", 20, 108, 320, 36);
-        Put(screenOffBox, "متابعة العمل والشاشة مطفأة", 20, 152, 320, 36);
-        Put(about, "يستهلك البطارية أكثر. أوقفوه إذا ما عندكم شغل يكمّل والشاشة مطفأة.", 20, 192, 320, 64);
-        Put(close, "تم", 210, 274, 130, 42);
-        Put(stop, "إيقاف البرنامج", 20, 274, 180, 42);
-        amount.TextAlign = ContentAlignment.MiddleCenter;
+        Put(topBox, "قفل مكان الكاميرا بخط أسود", 20, 12, 320, 36);
+        Put(lower, "أعرض", 240, 50, 100, 42);
+        Put(amount, "", 130, 50, 100, 42);
+        Put(higher, "أنحف", 20, 50, 100, 42);
+        Put(clockBox, "الساعة والتاريخ في الخط الأسود", 20, 100, 320, 36);
+        Put(right, "يمين الكاميرا", 180, 136, 136, 36);
+        Put(left, "يسار الكاميرا", 34, 136, 136, 36);
+        Put(buttonsBox, "أزرار الرجوع والرئيسية والبرامج", 20, 180, 320, 36);
+        Put(larger, "أكبر", 240, 218, 100, 42);
+        Put(size, "", 130, 218, 100, 42);
+        Put(smaller, "أصغر", 20, 218, 100, 42);
+        Put(screenOffBox, "متابعة العمل والشاشة مطفأة", 20, 268, 320, 36);
+        Put(about, "يستهلك البطارية أكثر. أوقفوه إذا ما عندكم شغل يكمّل والشاشة مطفأة.", 20, 308, 320, 68);
+        Put(close, "تم", 210, 392, 130, 42);
+        Put(stop, "إيقاف البرنامج", 20, 392, 180, 42);
+        amount.TextAlign = size.TextAlign = ContentAlignment.MiddleCenter;
         about.ForeColor = SystemColors.GrayText;
-        MatchScreenOff(screenOff);
-        MatchTop(topFree, top);
-        MatchButtons(buttons);
-        buttonsBox.CheckedChanged += delegate { changeButtons(buttonsBox.Checked); };
-        screenOffBox.CheckedChanged += delegate { changeScreenOff(screenOffBox.Checked); };
-        topBox.CheckedChanged += delegate { changeTop(topBox.Checked, this.top); };
-        lower.Click += delegate { changeTop(true, this.top + 10); };
-        higher.Click += delegate { changeTop(true, this.top - 10); };
+        Match();
+        topBox.CheckedChanged += delegate { keeper.SetTop(topBox.Checked, keeper.Top); };
+        lower.Click += delegate { keeper.SetTop(true, keeper.Top + 10); };
+        higher.Click += delegate { keeper.SetTop(true, keeper.Top - 10); };
+        clockBox.CheckedChanged += delegate { keeper.SetClock(clockBox.Checked, keeper.ClockLeft); };
+        left.CheckedChanged += delegate { keeper.SetClock(keeper.ClockOn, left.Checked); };
+        buttonsBox.CheckedChanged += delegate { keeper.SetButtons(buttonsBox.Checked, keeper.ButtonSize); };
+        larger.Click += delegate { keeper.SetButtons(true, keeper.ButtonSize + 10); };
+        smaller.Click += delegate { keeper.SetButtons(true, keeper.ButtonSize - 10); };
+        screenOffBox.CheckedChanged += delegate { keeper.SetScreenOff(screenOffBox.Checked); };
         close.Click += delegate { Close(); };
-        stop.Click += delegate { end(); };
+        stop.Click += delegate { keeper.End(); };
         AcceptButton = CancelButton = close;
+        // On its side the screen may be too low for all of it.
+        int room = Keeper.WorkArea().Height - (Height - ClientSize.Height);
+        if (ClientSize.Height <= room) return;
+        AutoScroll = true;
+        AutoScrollMargin = new Size(0, close.Height / 3);
+        ClientSize = new Size(ClientSize.Width + SystemInformation.VerticalScrollBarWidth, room);
     }
 
-    public void MatchScreenOff(bool on) { screenOffBox.Checked = on; }
-    public void MatchButtons(bool on) { buttonsBox.Checked = on; }
-
-    public void MatchTop(bool on, int pixels)
+    public void Match()  // to what the keeper does
     {
-        top = pixels;
-        amount.Text = pixels.ToString();
-        topBox.Checked = lower.Enabled = higher.Enabled = on;
+        topBox.Checked = lower.Enabled = higher.Enabled = clockBox.Enabled = keeper.TopFree;
+        amount.Text = keeper.Top.ToString();
+        clockBox.Checked = keeper.ClockOn;
+        right.Enabled = left.Enabled = keeper.TopFree && keeper.ClockOn;
+        left.Checked = keeper.ClockLeft;
+        right.Checked = !keeper.ClockLeft;
+        buttonsBox.Checked = larger.Enabled = smaller.Enabled = keeper.ButtonsOn;
+        size.Text = keeper.ButtonSize + "%";
+        screenOffBox.Checked = keeper.ScreenOff;
     }
 }
-
 // Those on the desktop take no notice of the work area.
 static class Icons
 {
@@ -547,7 +594,7 @@ static class Icons
     }
 }
 
-// A bar above the programs that never becomes the window in front. The one at the camera is just that.
+// A bar above the programs that never becomes the window in front.
 class Bar : Form
 {
     public Bar(string title)
@@ -598,33 +645,142 @@ class Bar : Form
     }
 }
 
+// The one at the camera, with the time and the date if they are asked for.
+sealed class TopBar : Bar
+{
+    private readonly Action settings;
+    private string time = "", date = "";
+    private bool shows, left, pressed;
+
+    public TopBar(Action settings) : base("WindowKeeper bar")
+    {
+        this.settings = settings;
+        DoubleBuffered = ResizeRedraw = true;
+    }
+
+    public void Clock(bool shows, bool left)
+    {
+        string time = "", date = "";
+        if (shows)
+        {
+            StringBuilder text = new StringBuilder(80);  // as in the taskbar
+            Native.GetTimeFormatEx(null, 2 /*TIME_NOSECONDS*/, IntPtr.Zero, null, text, text.Capacity);
+            time = text.ToString();
+            Native.GetDateFormatEx(null, 1 /*DATE_SHORTDATE*/, IntPtr.Zero, null, text, text.Capacity, null);
+            date = text.ToString();
+        }
+        if (shows == this.shows && left == this.left && time == this.time && date == this.date) return;
+        this.shows = shows;
+        this.left = left;
+        this.time = time;
+        this.date = date;
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (!shows) return;
+        Graphics g = e.Graphics;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+        float size = Math.Min(Height * 0.5f, 13 * g.DpiX / 96), edge = Height * 0.7f, room = Width / 2f - Height - edge;  // the screen's corners are round
+        for (; ; size *= 0.9f)
+        {
+            using (Font strong = new Font("Segoe UI Semibold", size, GraphicsUnit.Pixel))
+            using (Font plain = new Font("Segoe UI", size, GraphicsUnit.Pixel))
+            using (StringFormat tight = new StringFormat(StringFormat.GenericTypographic))
+            using (Brush grey = new SolidBrush(Color.FromArgb(190, 190, 190)))
+            {
+                float first = g.MeasureString(time, strong, PointF.Empty, tight).Width, gap = size * 0.6f, all = first + gap + g.MeasureString(date, plain, PointF.Empty, tight).Width;
+                if (all > room && size > 8) continue;
+                float x = left ? edge : Width - edge - all, y = (Height - strong.GetHeight(g)) / 2;
+                g.DrawString(time, strong, Brushes.White, x, y, tight);
+                g.DrawString(date, plain, grey, x + first + gap, y, tight);
+                return;
+            }
+        }
+    }
+
+    private bool On(Point p) { return shows && ClientRectangle.Contains(p) && p.X < Width / 2 == left; }
+
+    protected override void OnMouseDown(MouseEventArgs e) { pressed = On(e.Location); }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (pressed && On(e.Location)) settings();
+        pressed = false;
+    }
+}
+
+// Over the time and the date in PocketNT's taskbar, when they are at the camera. A tap does what it does there: it opens the messages.
+sealed class Cap : Bar
+{
+    private Rectangle taskbar;
+
+    public Cap() : base("WindowKeeper cap") { }
+
+    private static int Dip(int size, float dpi) { return (int)Math.Round(size * dpi / 96); }
+
+    public void Place(Rectangle taskbar, Color color)
+    {
+        if (taskbar.IsEmpty)
+        {
+            Cover(Rectangle.Empty);
+            return;
+        }
+        BackColor = color;
+        if (Visible && taskbar == this.taskbar)
+        {
+            Raise();
+            return;
+        }
+        // Only where the line between the clock and the corner is as this knows it, so that nothing else is ever covered.
+        using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
+        {
+            int corner = Dip(10, g.DpiX), line = taskbar.Right - corner, middle = taskbar.Top + taskbar.Height / 2, bar = ColorTranslator.ToWin32(color);
+            IntPtr dc = g.GetHdc();
+            bool there = Native.GetPixel(dc, line, middle) != bar && Native.GetPixel(dc, line - 1, middle) == bar && Native.GetPixel(dc, line + 1, middle) == bar;
+            g.ReleaseHdc(dc);
+            this.taskbar = taskbar;
+            // The taskbar's own upper line stays, and the dot for new messages beside the clock.
+            Cover(there ? Rectangle.FromLTRB(line - Dip(88, g.DpiX), taskbar.Top + 1, line - Dip(9, g.DpiX), taskbar.Bottom) : Rectangle.Empty);
+        }
+        Raise();
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left) Buttons.Keys(0x5B /*VK_LWIN*/, 'N');
+    }
+}
+
 // Back, home and the open windows. What they do are keys, so it happens to the window in front.
 sealed class Buttons : Bar
 {
     private const int Escape = 0x1B, Tab = 9, Left_ = 0x25, Alt = 0x12, Win = 0x5B, Arrow = 3, Menu_ = 4;
-    private readonly Action changed;
+    private readonly Action changed, settings;
     private Color line, sign, under;
     private int pressed = -1;
     private bool? light;
     public bool Away { get; private set; }  // only the handle is there
 
-    public Buttons(Action changed) : base("WindowKeeper buttons")
+    public Buttons(Action changed, Action settings) : base("WindowKeeper buttons")
     {
         this.changed = changed;
+        this.settings = settings;
         DoubleBuffered = ResizeRedraw = true;
         MatchTheme();
     }
 
-    // With the lower edge of what they are for; row is their height.
-    public void Place(int width, int bottom, int row)
+    // With the lower edge of what they are for; row is their height, handle that of the handle, which is as large with any of them.
+    public void Place(int width, int bottom, int row, int handle)
     {
         MatchTheme();
         if (row == 0) Cover(Rectangle.Empty);
-        else if (Away) Cover(new Rectangle((width - 5 * row / 2) / 2, bottom - row / 2, 5 * row / 2, row / 2));
+        else if (Away) Cover(new Rectangle((width - 5 * handle) / 2, bottom - handle, 5 * handle, handle));
         else Cover(new Rectangle(0, bottom - row, width, row));
     }
 
-    private void MatchTheme()  // as PocketNT's taskbar
+    public void MatchTheme()  // as PocketNT's taskbar
     {
         bool now = Equals(Registry.GetValue(@"HKEY_CURRENT_USER\Software\PocketNT\Shell", "Theme", null), "light");
         if (now == light) return;
@@ -674,7 +830,7 @@ sealed class Buttons : Bar
         }
     }
 
-    private int Side { get { return Height * 3 / 2; } }  // the arrow's width, and the menu's at the left, so that home is in the middle
+    private int Side { get { return Math.Min(Height * 3 / 2, Width / 5); } }  // the arrow's width, and the menu's at the left, so that home is in the middle
 
     private int At(Point p)
     {
@@ -699,6 +855,7 @@ sealed class Buttons : Bar
     {
         int button = pressed;
         Press(-1);
+        if (e.Button == MouseButtons.Right && At(e.Location) == Menu_) settings();  // a long press in PocketNT
         if (button < 0 || At(e.Location) != button) return;
         if (button == Arrow)
         {
@@ -721,7 +878,8 @@ sealed class Buttons : Bar
     {
         if (!Capture) Press(-1);
     }
-    private static void Keys(params int[] keys)
+
+    public static void Keys(params int[] keys)
     {
         const int Extended = 1, Up = 2;
         for (int i = 0; i < 2 * keys.Length; ++i)
@@ -757,15 +915,22 @@ sealed class Buttons : Bar
         return any;
     }
 }
+
 sealed class Keeper : NativeWindow
 {
-    private readonly Bar bar = new Bar("WindowKeeper bar");
+    private readonly TopBar bar;
+    private readonly Cap cap = new Cap();
     private readonly Buttons buttons;
-    private bool buttonsOn = Settings.Buttons;
     private Rectangle taskbar;  // where it was last seen
     private Panel panel;
-    private bool screenOff, topFree = Settings.TopFree;
-    private int top = Settings.Top, topSet, bottomSet;  // set: what the work area has from here
+    private int topSet, bottomSet;  // what the work area has from here
+    public bool ScreenOff { get; private set; }
+    public bool TopFree { get; private set; }
+    public int Top { get; private set; }
+    public bool ClockOn { get; private set; }
+    public bool ClockLeft { get; private set; }
+    public bool ButtonsOn { get; private set; }
+    public int ButtonSize { get; private set; }
     private readonly System.Windows.Forms.Timer look = new System.Windows.Forms.Timer();
     private IntPtr front, corrected;         // the window in front, and the last one that was put back
     private Rectangle frontAt, correctedAt;  // where they were
@@ -778,7 +943,15 @@ sealed class Keeper : NativeWindow
 
     public Keeper()
     {
-        buttons = new Buttons(KeepEdges);
+        TopFree = Settings.TopFree;
+        Top = Settings.Top;
+        ClockOn = Settings.Clock;
+        ClockLeft = Settings.ClockLeft;
+        ButtonsOn = Settings.Buttons;
+        ButtonSize = Settings.ButtonSize;
+        ScreenOff = Settings.ScreenOff;
+        bar = new TopBar(ShowPanel);
+        buttons = new Buttons(KeepEdges, ShowPanel);
         // Not message-only: those are not told of a new screen size.
         CreateHandle(new CreateParams { Caption = Title, Style = unchecked((int)0x80000000), ExStyle = 0x80 });
         settle.Interval = 500;  // programs place their own windows first
@@ -807,41 +980,52 @@ sealed class Keeper : NativeWindow
             double still = (now - seen).TotalSeconds;
             seen = now;
             if (topSet > 0 && Native.GetAsyncKeyState(1 /*VK_LBUTTON*/) >= 0) Icons.KeepBelow(topSet, WorkArea().Bottom);  // one may have come, or been dragged there
-            if (still > 30) Log.Add("stood still for " + (int)still + " s, going on with the screen off: " + (screenOff ? "on" : "off"));
+            if (still > 30) Log.Add("stood still for " + (int)still + " s, going on with the screen off: " + (ScreenOff ? "on" : "off"));
         };
         watch.Start();
-        screenOff = Settings.ScreenOff;
-        if (screenOff) Silence.Play(true);
-        Log.Add("started, going on with the screen off: " + (screenOff ? "on" : "off"));
+        if (ScreenOff) Silence.Play(true);
+        Log.Add("started, going on with the screen off: " + (ScreenOff ? "on" : "off"));
     }
 
-    private void SetScreenOff(bool on)
+    public void SetScreenOff(bool on)
     {
-        if (on == screenOff) return;
-        Settings.ScreenOff = screenOff = on;
+        if (on == ScreenOff) return;
+        Settings.ScreenOff = ScreenOff = on;
         Silence.Play(on);
         Log.Add("going on with the screen off: " + (on ? "on" : "off"));
-        if (panel != null) panel.MatchScreenOff(on);
+        if (panel != null) panel.Match();
     }
 
-    private void SetTop(bool on, int pixels)
+    public void SetTop(bool on, int pixels)
     {
         pixels = Math.Max(Settings.LeastTop, Math.Min(Settings.MostTop, pixels));
-        if (on == topFree && pixels == top) return;
-        Settings.TopFree = topFree = on;
-        Settings.Top = top = pixels;
+        if (on == TopFree && pixels == Top) return;
+        Settings.TopFree = TopFree = on;
+        Settings.Top = Top = pixels;
         KeepEdges();
-        if (panel != null) panel.MatchTop(on, pixels);
+        if (panel != null) panel.Match();
     }
 
-    private void SetButtons(bool on)
+    public void SetClock(bool on, bool left)
     {
-        if (on == buttonsOn) return;
-        Settings.Buttons = buttonsOn = on;
+        if (on == ClockOn && left == ClockLeft) return;
+        Settings.Clock = ClockOn = on;
+        Settings.ClockLeft = ClockLeft = left;
         KeepEdges();
-        if (panel != null) panel.MatchButtons(on);
+        if (panel != null) panel.Match();
     }
 
+    public void SetButtons(bool on, int percent)
+    {
+        percent = Settings.InSize(percent);
+        if (on == ButtonsOn && percent == ButtonSize) return;
+        Settings.Buttons = ButtonsOn = on;
+        Settings.ButtonSize = ButtonSize = percent;
+        KeepEdges();
+        if (panel != null) panel.Match();
+    }
+
+    public void End() { Native.PostMessage(Handle, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); }
     // Upright, the camera is at the top. When the phone lies on its side it is at the left or the right: Windows is not told which.
     private void KeepEdges()
     {
@@ -850,13 +1034,17 @@ sealed class Keeper : NativeWindow
         IntPtr there = Native.FindWindow("Shell_TrayWnd", null);
         Rectangle at;
         bool shows = there != IntPtr.Zero && Native.IsWindowVisible(there) && Bounds(there, out at) && at.Bottom == now.Height && at.Width == now.Width && !(taskbar = at).IsEmpty;
-        int row = 0;
-        if (buttonsOn)
-            using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) row = (int)(32 * g.DpiX / 96);
+        int usual;
+        using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) usual = (int)(32 * g.DpiX / 96);
+        int row = ButtonsOn ? usual * ButtonSize / 100 : 0;
+        buttons.MatchTheme();
         KeepWorkArea(now, buttons.Away ? 0 : row);
         bar.Cover(new Rectangle(0, 0, now.Width, topSet));
         bar.Raise();
-        buttons.Place(now.Width, shows ? taskbar.Top : now.Height, row);  // a program with the whole screen has no taskbar
+        bool clock = ClockOn && topSet >= usual / 2;  // it could not be read in a lower one
+        bar.Clock(clock, ClockLeft);
+        cap.Place(clock && shows ? taskbar : Rectangle.Empty, buttons.BackColor);
+        buttons.Place(now.Width, shows ? taskbar.Top : now.Height, row, usual / 2);  // a program with the whole screen has no taskbar
         if (!shows) buttons.Raise();
         if (topSet > before) Icons.KeepBelow(topSet, WorkArea().Bottom);
     }
@@ -866,7 +1054,7 @@ sealed class Keeper : NativeWindow
         Rectangle work = WorkArea();
         if (work.IsEmpty) return;
         // What another program's bar takes stays as it is.
-        int top = topFree && now.Height > now.Width ? this.top : 0, bottom = work.Bottom;
+        int top = TopFree && now.Height > now.Width ? Top : 0, bottom = work.Bottom;
         bool topOurs = work.Top <= top || work.Top == topSet, bottomOurs = taskbar.Bottom == now.Height && (work.Bottom == taskbar.Top || work.Bottom == bottomSet);
         if (!topOurs) top = work.Top;
         if (bottomOurs) bottom = taskbar.Top - row;
@@ -916,7 +1104,7 @@ sealed class Keeper : NativeWindow
     {
         if (panel == null)
         {
-            panel = new Panel(screenOff, topFree, top, buttonsOn, SetScreenOff, SetTop, SetButtons, delegate { Native.PostMessage(Handle, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); });
+            panel = new Panel(this);
             panel.FormClosed += delegate { panel.Dispose(); panel = null; };
             panel.Show();
         }
@@ -942,12 +1130,17 @@ sealed class Keeper : NativeWindow
         }
         else if (m.Msg == Native.WM_TOP)
         {
-            SetTop(m.WParam != IntPtr.Zero, m.LParam != IntPtr.Zero ? (int)m.LParam : top);
+            SetTop(m.WParam != IntPtr.Zero, m.LParam != IntPtr.Zero ? (int)m.LParam : Top);
             return;
         }
         else if (m.Msg == Native.WM_BUTTONS)
         {
-            SetButtons(m.WParam != IntPtr.Zero);
+            SetButtons(m.WParam != IntPtr.Zero, m.LParam != IntPtr.Zero ? (int)m.LParam : ButtonSize);
+            return;
+        }
+        else if (m.Msg == Native.WM_CLOCK)
+        {
+            SetClock(m.WParam != IntPtr.Zero, m.LParam != IntPtr.Zero ? (int)m.LParam == 2 : ClockLeft);
             return;
         }
         else if (m.Msg == Native.WM_SHOW_WINDOW)
@@ -960,9 +1153,10 @@ sealed class Keeper : NativeWindow
             settle.Dispose();
             watch.Dispose();
             look.Dispose();
-            topFree = buttonsOn = false;
+            TopFree = ButtonsOn = false;
             KeepEdges();
             bar.Dispose();
+            cap.Dispose();
             buttons.Dispose();
             if (panel != null) panel.Close();
             Silence.Play(false);
@@ -973,7 +1167,7 @@ sealed class Keeper : NativeWindow
         base.WndProc(ref m);
     }
 
-    private static Rectangle WorkArea()
+    public static Rectangle WorkArea()
     {
         Native.RECT w;
         return Native.SystemParametersInfo(0x30 /*SPI_GETWORKAREA*/, 0, out w, 0) ? Rectangle.FromLTRB(w.Left, w.Top, w.Right, w.Bottom) : Rectangle.Empty;
@@ -1074,9 +1268,22 @@ static class Program
         }
         if (args.Length > 1 && args[0] == "--buttons")
         {
+            int percent = 0;
+            bool on = args[1] == "on" || int.TryParse(args[1], out percent);
             IntPtr there = Native.FindWindow(null, Keeper.Title);
-            if (there != IntPtr.Zero) return Native.PostMessage(there, Native.WM_BUTTONS, new IntPtr(args[1] == "on" ? 1 : 0), IntPtr.Zero) ? 0 : 1;
-            Settings.Buttons = args[1] == "on";
+            if (there != IntPtr.Zero) return Native.PostMessage(there, Native.WM_BUTTONS, new IntPtr(on ? 1 : 0), new IntPtr(percent)) ? 0 : 1;
+            Settings.Buttons = on;
+            if (percent > 0) Settings.ButtonSize = percent;
+            return 0;
+        }
+        if (args.Length > 1 && args[0] == "--clock")
+        {
+            bool on = args[1] != "off";
+            int side = args[1] == "left" ? 2 : args[1] == "right" ? 1 : 0;
+            IntPtr there = Native.FindWindow(null, Keeper.Title);
+            if (there != IntPtr.Zero) return Native.PostMessage(there, Native.WM_CLOCK, new IntPtr(on ? 1 : 0), new IntPtr(side)) ? 0 : 1;
+            Settings.Clock = on;
+            if (side > 0) Settings.ClockLeft = side == 2;
             return 0;
         }
         if (args.Length > 1 && args[0] == "--top")
