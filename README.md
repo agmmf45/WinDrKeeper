@@ -26,7 +26,23 @@
 
 <div dir="rtl">
 
-الأزرار تبقى حتى مع ملء الشاشة. السهم يخفيها، والمقبض الصغير تحت يرجّعها. والضغط المطوّل على ☰ يفتح إعدادات WindowKeeper.
+الأزرار تبقى حتى مع ملء الشاشة. السهم يخفيها، والمقبض الصغير تحت يرجّعها. والترس يفتح إعدادات WindowKeeper.
+
+## بدل شريط ويندوز
+
+</div>
+
+![بدل شريط ويندوز كامل](images/6-instead.png)
+
+<div dir="rtl">
+
+الأزرار من البداية فوق شريط المهام. من الإعدادات اختاروا **بدل الشريط**، وتاخذ مكانه ومقاسه، ويمديكم تكبّرونها أو تصغّرونها. وإذا بغيتوا ترجعون، اختاروا **فوق الشريط**.
+
+- **علامة ويندوز:** ضغطة تفتح قائمة ابدأ، وضغطة مطوّلة تفتح خيارات فيها قائمة PocketNT وإعدادات WindowKeeper والإشعارات ومستكشف الملفات وإدارة المهام وتشغيل برنامج.
+- **الساعة والواي فاي والبطارية:** تنتقل للخط الأسود فوق. وإذا ما فيه خط أسود، تطلع في صف الأزرار نفسه.
+- **البرامج المفتوحة:** من زر المربع، لأن أيقوناتها كانت في الشريط.
+
+علامة الواي فاي تبيّن إذا كنتم متصلين أو لا، أو على بيانات الجوال. قوة الإشارة ما توصل لويندوز من PocketNT.
 
 ## مكان الكاميرا
 
@@ -38,15 +54,15 @@
 
 الخط الأسود يطلع والجوال واقف بس، وما يوصله أي برنامج.
 
-## الساعة والتاريخ
+## الساعة والواي فاي والبطارية
 
 </div>
 
-![الساعة عند الكاميرا](images/5-clock.png)
+![الساعة والبطارية عند الكاميرا](images/5-clock.png)
 
 <div dir="rtl">
 
-الخيار مطفي من البداية. شغّلوه من الإعدادات واختاروا يمين الكاميرا أو يسارها. شريط المهام في PocketNT ما فيه خيار يطفي ساعته، فالأداة تغطّيها بلون الشريط، والضغط على مكانها يفتح الإشعارات مثل قبل.
+الساعة خيار، والواي فاي والبطارية خيار ثاني، وكلها مطفية من البداية. شغّلوها من الإعدادات واختاروا الساعة يمين الكاميرا أو يسارها، والواي فاي والبطارية تاخذ الجهة الثانية. والضغط عليها يفتح الإعدادات. شريط المهام في PocketNT ما فيه خيار يطفي ساعته، فالأداة تغطّيها بلون الشريط، والضغط على مكانها يفتح الإشعارات مثل قبل.
 
 ## الإعدادات
 
@@ -56,7 +72,7 @@
 
 <div dir="rtl">
 
-تنفتح من اختصار `WindowKeeper` على سطح المكتب، أو بضغطة مطوّلة على ☰. وفيها غير اللي فوق:
+تنفتح من الترس في صف الأزرار، أو من اختصار `WindowKeeper` على سطح المكتب. وفيها غير اللي فوق:
 
 - **أعرض وأنحف:** ارتفاع خط الكاميرا، عشر نقاط كل ضغطة.
 - **متابعة العمل والشاشة مطفأة:** تشغّل صوت صامت عشان ما يوقف أندرويد الشغل. تجريبية، وتستهلك البطارية أكثر.
@@ -83,7 +99,19 @@ Get `WindowKeeper-Setup.exe` from the [latest release](../../releases/latest) an
 
 ![What each button does](images/2-buttons-en.png)
 
-They stay when a program fills the screen. The arrow puts them away and the small handle brings them back. A long press on ☰ opens WindowKeeper's settings.
+They stay when a program fills the screen. The arrow puts them away and the small handle brings them back. The gear opens WindowKeeper's settings.
+
+### In place of the taskbar
+
+![Replaces the whole taskbar](images/6-instead-en.png)
+
+At first the buttons are above the taskbar. The option **بدل الشريط** in the settings puts them in its place, as large as it was, and their size can still be changed; **فوق الشريط** puts them back above it.
+
+- **The Windows sign:** a tap opens Start. A long press opens a menu with PocketNT's own menu, WindowKeeper's settings, the notifications, File Explorer, Task Manager and Run.
+- **Clock, Wi-Fi and battery:** they move to the black bar at the top, or into the row itself where there is no such bar.
+- **Open windows:** they are behind the square button, as the taskbar's icons are covered.
+
+The Wi-Fi sign shows whether there is a connection, and whether it is Wi-Fi or mobile data. PocketNT does not tell Windows how strong the signal is.
 
 ### The camera
 
@@ -91,17 +119,17 @@ They stay when a program fills the screen. The arrow puts them away and the smal
 
 The black bar is there on an upright screen only, and no window reaches it. Its height can be set.
 
-### The clock
+### Clock, Wi-Fi and battery
 
-![The clock beside the camera](images/5-clock-en.png)
+![Clock and battery beside the camera](images/5-clock-en.png)
 
-Off at first. PocketNT's taskbar has no way to turn its own clock off, so WindowKeeper covers it with the taskbar's colour; a tap there still opens the notifications.
+Two options, both off at first: the clock on one side of the camera, Wi-Fi and battery on the other. A tap on them opens the settings. PocketNT's taskbar has no way to turn its own clock off, so WindowKeeper covers it with the taskbar's colour; a tap there still opens the notifications.
 
 ### The settings
 
 ![Any size you like](images/4-settings-en.png)
 
-They open from the `WindowKeeper` shortcut on the desktop or by a long press on ☰. From the top: the bar at the camera and its height, the clock and its side, the buttons and their size, and going on with work while the phone's screen is off. That last one plays silence so that Android does not stop Windows; it is experimental and uses more battery.
+They open from the gear in the row or from the `WindowKeeper` shortcut on the desktop. From the top: the bar at the camera and its height, the clock and its side, Wi-Fi and battery, the buttons, above the taskbar or in its place, their size, and going on with work while the phone's screen is off. That last one plays silence so that Android does not stop Windows; it is experimental and uses more battery.
 
 WindowKeeper also puts windows back that go over the edge of the screen, also after the phone is turned.
 

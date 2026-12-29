@@ -4,11 +4,15 @@
 //
 // At the camera there is a black bar as wide as the screen, above everything: programs begin below it, and what fills the screen
 // is covered by it. A program's own buttons cannot be moved around the camera from outside. It can have the time and the date,
-// at either side of the camera; then those in PocketNT's taskbar, which cannot be turned off, are covered with its colour.
+// at either side of the camera; then those in PocketNT's taskbar, which cannot be turned off, are covered with its colour. The
+// network and the battery can be at the other side.
 //
 // Above the taskbar there are Android's three buttons: back (Alt+Left), home (the desktop) and the open windows (PocketNT's switcher).
 // Beside them is one for PocketNT's own menu, with its keyboard and mouse: nothing can be added to that menu from inside Windows.
 // They stay when a program fills the screen. An arrow beside them puts them away, for a video; then a handle at the edge brings them back.
+//
+// They can also take the taskbar's place, with a button for Start. The taskbar is not hidden then, as PocketNT 0.2.10 would show it
+// again and again: it lies behind them, moved down as far as they are lower. If this program is ended by force, it is there at once.
 //
 // Going on with the screen off: Android keeps the processor awake while sound plays, so a silent one does. WindowKeeper.log says
 // when everything stood still for a while all the same.
@@ -23,7 +27,9 @@
 //   WindowKeeper.exe --screen-off on|off  whether to go on with the screen off, as in its window
 //   WindowKeeper.exe --top on|off|PIXELS  how high the bar at the camera is, on an upright screen; as in its window
 //   WindowKeeper.exe --buttons on|off|PERCENT  whether the three buttons are there, and how large; as in its window
+//   WindowKeeper.exe --buttons above|instead  above the taskbar, or in its place; as in its window
 //   WindowKeeper.exe --clock on|off|right|left  whether the time and the date are in that bar, and where; as in its window
+//   WindowKeeper.exe --signs on|off       whether the network and the battery are there; as in its window
 //   WindowKeeper.exe --stop               ends the one in the background
 // For tests, as if the screen had been that large before:
 //   WindowKeeper.exe --from 3120x1440        stays in the background, too
@@ -33,6 +39,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net.NetworkInformation;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -43,8 +50,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("WindowKeeper")]
 [assembly: AssemblyProduct("WindowKeeper")]
 [assembly: AssemblyDescription("Keeps windows on the phone's screen and below its camera")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 static class Native
 {
@@ -91,8 +98,16 @@ static class Native
     [DllImport("gdi32")] public static extern int GetPixel(IntPtr dc, int x, int y);
     [DllImport("winmm")] public static extern bool PlaySound(IntPtr sound, IntPtr module, int flags);
     [DllImport("user32")] public static extern bool AllowSetForegroundWindow(int process);
+    [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32")] public static extern IntPtr CreatePopupMenu();
+    [DllImport("user32", CharSet = CharSet.Unicode)] public static extern bool AppendMenu(IntPtr menu, int flags, IntPtr id, string text);
+    [DllImport("user32")] public static extern int TrackPopupMenu(IntPtr menu, int flags, int x, int y, int reserved, IntPtr window, IntPtr rect);
+    [DllImport("user32")] public static extern bool DestroyMenu(IntPtr menu);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POWER { public byte Plugged, Flags, Percent, Saver; public int Left, Full; }
+    [DllImport("kernel32")] public static extern bool GetSystemPowerStatus(out POWER power);
 
-    public const int WM_CLOSE = 0x10, WM_DISPLAYCHANGE = 0x7E, WM_SCREEN_OFF = 0x8001, WM_SHOW_WINDOW = 0x8002, WM_TOP = 0x8003, WM_BUTTONS = 0x8004, WM_CLOCK = 0x8005;
+    public const int WM_CLOSE = 0x10, WM_DISPLAYCHANGE = 0x7E, WM_SCREEN_OFF = 0x8001, WM_SHOW_WINDOW = 0x8002, WM_TOP = 0x8003, WM_BUTTONS = 0x8004, WM_CLOCK = 0x8005, WM_SIGNS = 0x8006;
     public const int WS_CAPTION = 0xC00000, WS_THICKFRAME = 0x40000, WS_MINIMIZE = 0x20000000, WS_MAXIMIZE = 0x1000000, WS_CHILD = 0x40000000;
 }
 
@@ -203,15 +218,25 @@ static class Settings
         set { Registry.SetValue(Key, "ClockLeft", value ? 1 : 0, RegistryValueKind.DWord); }
     }
 
-    public static int ButtonSize  // in percent of a taskbar's usual row
+    public static bool Signs  // the network and the battery there
     {
-        get
-        {
-            object there = Registry.GetValue(Key, "ButtonSize", null);
-            return there is int ? InSize((int)there) : 100;
-        }
-        set { Registry.SetValue(Key, "ButtonSize", InSize(value), RegistryValueKind.DWord); }
+        get { return Equals(Registry.GetValue(Key, "Signs", 0), 1); }
+        set { Registry.SetValue(Key, "Signs", value ? 1 : 0, RegistryValueKind.DWord); }
     }
+
+    public static bool Instead  // the buttons in the taskbar's place, not above it
+    {
+        get { return Equals(Registry.GetValue(Key, "Instead", 0), 1); }
+        set { Registry.SetValue(Key, "Instead", value ? 1 : 0, RegistryValueKind.DWord); }
+    }
+
+    // In percent of their usual row above the taskbar, or of the taskbar in its place: each has a size of its own.
+    public static int ButtonSize(bool instead)
+    {
+        object there = Registry.GetValue(Key, instead ? "InsteadSize" : "ButtonSize", null);
+        return there is int ? InSize((int)there) : 100;
+    }
+    public static void SetButtonSize(bool instead, int percent) { Registry.SetValue(Key, instead ? "InsteadSize" : "ButtonSize", InSize(percent), RegistryValueKind.DWord); }
     public static int InSize(int percent) { return Math.Max(60, Math.Min(200, percent)); }
 
     public static int Top  // in the screen's pixels
@@ -225,6 +250,15 @@ static class Settings
         set { Registry.SetValue(Key, "Top", Math.Max(LeastTop, Math.Min(MostTop, value)), RegistryValueKind.DWord); }
     }
     public const int LeastTop = 10, MostTop = 400;
+
+    // What the work area has from here, for the next start: Android may end this program before it can give it back.
+    public static int TakenTop { get { return Taken("TakenTop"); } set { Registry.SetValue(Key, "TakenTop", value, RegistryValueKind.DWord); } }
+    public static int TakenBottom { get { return Taken("TakenBottom"); } set { Registry.SetValue(Key, "TakenBottom", value, RegistryValueKind.DWord); } }
+    private static int Taken(string name)
+    {
+        object there = Registry.GetValue(Key, name, null);
+        return there is int ? (int)there : 0;
+    }
 
     public static void Forget() { Registry.CurrentUser.DeleteSubKeyTree(@"Software\WindowKeeper", false); }
 }
@@ -470,12 +504,15 @@ sealed class Installer : Dialog
 sealed class Panel : Dialog
 {
     private readonly Keeper keeper;
-    private readonly CheckBox screenOffBox = new CheckBox(), topBox = new CheckBox(), clockBox = new CheckBox(), buttonsBox = new CheckBox();
-    private readonly RadioButton right = new RadioButton(), left = new RadioButton();
+    private readonly CheckBox screenOffBox = new CheckBox(), topBox = new CheckBox(), clockBox = new CheckBox(), signsBox = new CheckBox(), buttonsBox = new CheckBox();
+    // Not checked by a click but by what the keeper does then; those of one window would otherwise all be one choice.
+    private readonly RadioButton right = Choice(), left = Choice(), above = Choice(), instead = Choice();
     private readonly Button lower = new Button(), higher = new Button(), larger = new Button(), smaller = new Button();
     private readonly Label amount = new Label(), size = new Label();
 
-    public Panel(Keeper keeper) : base(Setup.Name, 360, 452)
+    private static RadioButton Choice() { return new RadioButton { AutoCheck = false }; }
+
+    public Panel(Keeper keeper) : base(Setup.Name, 360, 532)
     {
         this.keeper = keeper;
         Label about = new Label();
@@ -487,14 +524,17 @@ sealed class Panel : Dialog
         Put(clockBox, "الساعة والتاريخ في الخط الأسود", 20, 100, 320, 36);
         Put(right, "يمين الكاميرا", 180, 136, 136, 36);
         Put(left, "يسار الكاميرا", 34, 136, 136, 36);
-        Put(buttonsBox, "أزرار الرجوع والرئيسية والبرامج", 20, 180, 320, 36);
-        Put(larger, "أكبر", 240, 218, 100, 42);
-        Put(size, "", 130, 218, 100, 42);
-        Put(smaller, "أصغر", 20, 218, 100, 42);
-        Put(screenOffBox, "متابعة العمل والشاشة مطفأة", 20, 268, 320, 36);
-        Put(about, "يستهلك البطارية أكثر. أوقفوه إذا ما عندكم شغل يكمّل والشاشة مطفأة.", 20, 308, 320, 68);
-        Put(close, "تم", 210, 392, 130, 42);
-        Put(stop, "إيقاف البرنامج", 20, 392, 180, 42);
+        Put(signsBox, "الواي فاي والبطارية جنبها", 20, 176, 320, 36);
+        Put(buttonsBox, "أزرار الرجوع والرئيسية والبرامج", 20, 220, 320, 36);
+        Put(above, "فوق الشريط", 180, 256, 136, 36);
+        Put(instead, "بدل الشريط", 34, 256, 136, 36);
+        Put(larger, "أكبر", 240, 298, 100, 42);
+        Put(size, "", 130, 298, 100, 42);
+        Put(smaller, "أصغر", 20, 298, 100, 42);
+        Put(screenOffBox, "متابعة العمل والشاشة مطفأة", 20, 348, 320, 36);
+        Put(about, "يستهلك البطارية أكثر. أوقفوه إذا ما عندكم شغل يكمّل والشاشة مطفأة.", 20, 388, 320, 68);
+        Put(close, "تم", 210, 472, 130, 42);
+        Put(stop, "إيقاف البرنامج", 20, 472, 180, 42);
         amount.TextAlign = size.TextAlign = ContentAlignment.MiddleCenter;
         about.ForeColor = SystemColors.GrayText;
         Match();
@@ -502,8 +542,12 @@ sealed class Panel : Dialog
         lower.Click += delegate { keeper.SetTop(true, keeper.Top + 10); };
         higher.Click += delegate { keeper.SetTop(true, keeper.Top - 10); };
         clockBox.CheckedChanged += delegate { keeper.SetClock(clockBox.Checked, keeper.ClockLeft); };
-        left.CheckedChanged += delegate { keeper.SetClock(keeper.ClockOn, left.Checked); };
+        right.Click += delegate { keeper.SetClock(keeper.ClockOn, false); };
+        left.Click += delegate { keeper.SetClock(keeper.ClockOn, true); };
+        signsBox.CheckedChanged += delegate { keeper.SetSigns(signsBox.Checked); };
         buttonsBox.CheckedChanged += delegate { keeper.SetButtons(buttonsBox.Checked, keeper.ButtonSize); };
+        above.Click += delegate { keeper.SetInstead(false); };
+        instead.Click += delegate { keeper.SetInstead(true); };
         larger.Click += delegate { keeper.SetButtons(true, keeper.ButtonSize + 10); };
         smaller.Click += delegate { keeper.SetButtons(true, keeper.ButtonSize - 10); };
         screenOffBox.CheckedChanged += delegate { keeper.SetScreenOff(screenOffBox.Checked); };
@@ -520,13 +564,17 @@ sealed class Panel : Dialog
 
     public void Match()  // to what the keeper does
     {
-        topBox.Checked = lower.Enabled = higher.Enabled = clockBox.Enabled = keeper.TopFree;
+        topBox.Checked = lower.Enabled = higher.Enabled = keeper.TopFree;
         amount.Text = keeper.Top.ToString();
+        clockBox.Enabled = signsBox.Enabled = keeper.TopFree || (keeper.ButtonsOn && keeper.Instead);
         clockBox.Checked = keeper.ClockOn;
-        right.Enabled = left.Enabled = keeper.TopFree && keeper.ClockOn;
+        signsBox.Checked = keeper.SignsOn;
+        right.Enabled = left.Enabled = keeper.TopFree && (keeper.ClockOn || keeper.SignsOn);
         left.Checked = keeper.ClockLeft;
         right.Checked = !keeper.ClockLeft;
-        buttonsBox.Checked = larger.Enabled = smaller.Enabled = keeper.ButtonsOn;
+        buttonsBox.Checked = larger.Enabled = smaller.Enabled = above.Enabled = instead.Enabled = keeper.ButtonsOn;
+        instead.Checked = keeper.Instead;
+        above.Checked = !keeper.Instead;
         size.Text = keeper.ButtonSize + "%";
         screenOffBox.Checked = keeper.ScreenOff;
     }
@@ -645,12 +693,144 @@ class Bar : Form
     }
 }
 
-// The one at the camera, with the time and the date if they are asked for.
+// The time and the date as in the taskbar, and the network and the battery, of which PocketNT tells Windows. How strong the Wi-Fi is
+// it does not tell.
+static class Status
+{
+    private const int Wifi = 1, Mobile = 2;
+    private static string time = "", date = "";
+    private static int network, battery = -1;  // in percent, if it is known
+    private static bool charging;
+
+    public static bool Look(bool alsoNetwork)  // whether something changed
+    {
+        string before = time + date + network + " " + battery + charging;
+        StringBuilder text = new StringBuilder(80);
+        Native.GetTimeFormatEx(null, 2 /*TIME_NOSECONDS*/, IntPtr.Zero, null, text, text.Capacity);
+        time = text.ToString();
+        Native.GetDateFormatEx(null, 1 /*DATE_SHORTDATE*/, IntPtr.Zero, null, text, text.Capacity, null);
+        date = text.ToString();
+        Native.POWER power;
+        bool known = Native.GetSystemPowerStatus(out power) && power.Percent <= 100;
+        battery = known ? power.Percent : -1;
+        charging = known && power.Plugged == 1;
+        if (alsoNetwork) network = Network();
+        return before != time + date + network + " " + battery + charging;
+    }
+
+    private static int Network()  // takes some 20 ms
+    {
+        bool mobile = false;
+        try
+        {
+            foreach (NetworkInterface i in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (i.OperationalStatus != OperationalStatus.Up) continue;
+                if (i.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 && i.GetIPProperties().GatewayAddresses.Count > 0) return Wifi;
+                mobile |= i.NetworkInterfaceType == NetworkInterfaceType.Wwanpp || i.NetworkInterfaceType == NetworkInterfaceType.Wwanpp2;
+            }
+        }
+        catch (NetworkInformationException) { }
+        return mobile ? Mobile : 0;
+    }
+
+    // At the left or the right end of the room, smaller if it would not fit.
+    public static void Draw(Graphics g, RectangleF room, bool right, bool clock, bool signs, float size, Color strong, Color faint)
+    {
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        float middle = room.Top + room.Height / 2, all;
+        while ((all = Run(g, 0, middle, clock, signs, size, strong, faint, false)) > room.Width && size > 8) size *= 0.9f;
+        Run(g, right ? room.Right - all : room.Left, middle, clock, signs, size, strong, faint, true);
+    }
+
+    private static float Run(Graphics g, float from, float middle, bool clock, bool signs, float size, Color strong, Color faint, bool paint)  // its width
+    {
+        float x = from;
+        using (Font bold = new Font("Segoe UI Semibold", size, GraphicsUnit.Pixel))
+        using (Font plain = new Font("Segoe UI", size, GraphicsUnit.Pixel))
+        using (StringFormat tight = new StringFormat(StringFormat.GenericTypographic))
+        using (Brush first = new SolidBrush(strong))
+        using (Brush second = new SolidBrush(faint))
+        {
+            float y = middle - bold.GetHeight(g) / 2;
+            if (signs)
+            {
+                if (paint) DrawNetwork(g, x, middle, size, strong, faint);
+                x += size * 1.2f;
+                if (battery >= 0)
+                {
+                    x += size * 0.5f;
+                    if (paint) DrawBattery(g, x, middle, size, strong, faint);
+                    x += size * (charging ? 2.2f : 1.7f);
+                    string percent = battery + "%";
+                    if (paint) g.DrawString(percent, plain, first, x, y, tight);
+                    x += g.MeasureString(percent, plain, PointF.Empty, tight).Width;
+                }
+                if (clock) x += size;
+            }
+            if (clock)
+            {
+                if (paint) g.DrawString(time, bold, first, x, y, tight);
+                x += g.MeasureString(time, bold, PointF.Empty, tight).Width + size * 0.6f;
+                if (paint) g.DrawString(date, plain, second, x, y, tight);
+                x += g.MeasureString(date, plain, PointF.Empty, tight).Width;
+            }
+        }
+        return x - from;
+    }
+
+    private static void DrawNetwork(Graphics g, float x, float middle, float size, Color strong, Color faint)
+    {
+        float low = middle + size * 0.4f, centre = x + size * 0.6f;
+        using (Brush fill = new SolidBrush(strong))
+        using (Pen pen = new Pen(network == 0 ? faint : strong, size * 0.12f))
+        using (Pen slash = new Pen(strong, size * 0.1f))
+        {
+            if (network == Mobile)
+            {
+                for (int i = 0; i < 4; ++i) g.FillRectangle(fill, x + size * (0.08f + 0.28f * i), low - size * (0.25f + 0.2f * i), size * 0.19f, size * (0.25f + 0.2f * i));
+                return;
+            }
+            pen.StartCap = pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+            using (Brush dot = new SolidBrush(pen.Color)) g.FillEllipse(dot, centre - size * 0.13f, low - size * 0.21f, size * 0.26f, size * 0.26f);
+            for (int i = 1; i < 3; ++i)
+            {
+                float r = size * (0.08f + 0.26f * i);
+                g.DrawArc(pen, centre - r, low - size * 0.08f - r, 2 * r, 2 * r, 225, 90);
+            }
+            if (network == 0) g.DrawLine(slash, x + size * 0.15f, middle - size * 0.4f, x + size * 1.05f, middle + size * 0.45f);
+        }
+    }
+
+    private static void DrawBattery(Graphics g, float x, float middle, float size, Color strong, Color faint)
+    {
+        float line = size * 0.09f, wide = size * 1.25f, high = size * 0.66f, inner = wide - 4 * line;
+        Color level = charging ? Color.FromArgb(72, 190, 110) : battery <= 15 ? Color.FromArgb(232, 72, 72) : strong;
+        using (Pen pen = new Pen(faint, line))
+        using (Brush tip = new SolidBrush(faint))
+        using (Brush fill = new SolidBrush(level))
+        using (Brush bolt = new SolidBrush(strong))
+        {
+            g.DrawRectangle(pen, x + line / 2, middle - high / 2, wide - line, high);
+            g.FillRectangle(tip, x + wide, middle - high * 0.2f, size * 0.12f, high * 0.4f);
+            g.FillRectangle(fill, x + 2 * line, middle - high / 2 + 1.5f * line, Math.Max(line, inner * battery / 100), high - 3 * line);
+            if (!charging) return;
+            float a = x + size * 1.55f, b = middle - size * 0.42f, w = size * 0.46f, h = size * 0.84f;
+            g.FillPolygon(bolt, new PointF[]
+            {
+                new PointF(a + w * 0.62f, b), new PointF(a, b + h * 0.58f), new PointF(a + w * 0.44f, b + h * 0.58f),
+                new PointF(a + w * 0.34f, b + h), new PointF(a + w, b + h * 0.4f), new PointF(a + w * 0.56f, b + h * 0.4f),
+            });
+        }
+    }
+}
+
+// The one at the camera, with the time and the date and the signs if they are asked for.
 sealed class TopBar : Bar
 {
     private readonly Action settings;
-    private string time = "", date = "";
-    private bool shows, left, pressed;
+    private bool clock, left, signs, pressed;
 
     public TopBar(Action settings) : base("WindowKeeper bar")
     {
@@ -658,49 +838,26 @@ sealed class TopBar : Bar
         DoubleBuffered = ResizeRedraw = true;
     }
 
-    public void Clock(bool shows, bool left)
+    public void Shows(bool clock, bool left, bool signs)
     {
-        string time = "", date = "";
-        if (shows)
-        {
-            StringBuilder text = new StringBuilder(80);  // as in the taskbar
-            Native.GetTimeFormatEx(null, 2 /*TIME_NOSECONDS*/, IntPtr.Zero, null, text, text.Capacity);
-            time = text.ToString();
-            Native.GetDateFormatEx(null, 1 /*DATE_SHORTDATE*/, IntPtr.Zero, null, text, text.Capacity, null);
-            date = text.ToString();
-        }
-        if (shows == this.shows && left == this.left && time == this.time && date == this.date) return;
-        this.shows = shows;
+        if (clock == this.clock && left == this.left && signs == this.signs) return;
+        this.clock = clock;
         this.left = left;
-        this.time = time;
-        this.date = date;
+        this.signs = signs;
         Invalidate();
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        if (!shows) return;
         Graphics g = e.Graphics;
-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+        Color faint = Color.FromArgb(190, 190, 190);
         float size = Math.Min(Height * 0.5f, 13 * g.DpiX / 96), edge = Height * 0.7f, room = Width / 2f - Height - edge;  // the screen's corners are round
-        for (; ; size *= 0.9f)
-        {
-            using (Font strong = new Font("Segoe UI Semibold", size, GraphicsUnit.Pixel))
-            using (Font plain = new Font("Segoe UI", size, GraphicsUnit.Pixel))
-            using (StringFormat tight = new StringFormat(StringFormat.GenericTypographic))
-            using (Brush grey = new SolidBrush(Color.FromArgb(190, 190, 190)))
-            {
-                float first = g.MeasureString(time, strong, PointF.Empty, tight).Width, gap = size * 0.6f, all = first + gap + g.MeasureString(date, plain, PointF.Empty, tight).Width;
-                if (all > room && size > 8) continue;
-                float x = left ? edge : Width - edge - all, y = (Height - strong.GetHeight(g)) / 2;
-                g.DrawString(time, strong, Brushes.White, x, y, tight);
-                g.DrawString(date, plain, grey, x + first + gap, y, tight);
-                return;
-            }
-        }
+        RectangleF atLeft = new RectangleF(edge, 0, room, Height), atRight = new RectangleF(Width - edge - room, 0, room, Height);
+        if (clock) Status.Draw(g, left ? atLeft : atRight, !left, true, false, size, Color.White, faint);
+        if (signs) Status.Draw(g, left ? atRight : atLeft, left, false, true, size, Color.White, faint);
     }
 
-    private bool On(Point p) { return shows && ClientRectangle.Contains(p) && p.X < Width / 2 == left; }
+    private bool On(Point p) { return ClientRectangle.Contains(p) && (p.X < Width / 2 == left ? clock : signs); }
 
     protected override void OnMouseDown(MouseEventArgs e) { pressed = On(e.Location); }
 
@@ -710,7 +867,6 @@ sealed class TopBar : Bar
         pressed = false;
     }
 }
-
 // Over the time and the date in PocketNT's taskbar, when they are at the camera. A tap does what it does there: it opens the messages.
 sealed class Cap : Bar
 {
@@ -756,11 +912,12 @@ sealed class Cap : Bar
 // Back, home and the open windows. What they do are keys, so it happens to the window in front.
 sealed class Buttons : Bar
 {
-    private const int Escape = 0x1B, Tab = 9, Left_ = 0x25, Alt = 0x12, Win = 0x5B, Arrow = 3, Menu_ = 4;
+    private const int Escape = 0x1B, Tab = 9, Left_ = 0x25, Alt = 0x12, Win = 0x5B, Control_ = 0x11, Shift_ = 0x10, Arrow = 3, Menu_ = 4, Gear = 5, Start = 6, Info = 7;
     private readonly Action changed, settings;
-    private Color line, sign, under;
+    private Color line, sign, faint, under, accent;
     private int pressed = -1;
     private bool? light;
+    private bool instead, clock, signs;  // the last two only where there is no bar at the camera for them
     public bool Away { get; private set; }  // only the handle is there
 
     public Buttons(Action changed, Action settings) : base("WindowKeeper buttons")
@@ -780,6 +937,15 @@ sealed class Buttons : Bar
         else Cover(new Rectangle(0, bottom - row, width, row));
     }
 
+    public void Shows(bool instead, bool clock, bool signs)
+    {
+        if (instead == this.instead && clock == this.clock && signs == this.signs) return;
+        this.instead = instead;
+        this.clock = clock;
+        this.signs = signs;
+        Invalidate();
+    }
+
     public void MatchTheme()  // as PocketNT's taskbar
     {
         bool now = Equals(Registry.GetValue(@"HKEY_CURRENT_USER\Software\PocketNT\Shell", "Theme", null), "light");
@@ -789,6 +955,8 @@ sealed class Buttons : Bar
         line = now ? Color.FromArgb(200, 200, 200) : Color.FromArgb(66, 66, 66);
         under = now ? Color.FromArgb(212, 212, 212) : Color.FromArgb(66, 66, 66);
         sign = now ? Color.FromArgb(27, 27, 27) : Color.FromArgb(242, 242, 242);
+        faint = now ? Color.FromArgb(96, 96, 96) : Color.FromArgb(160, 160, 160);
+        accent = now ? Color.FromArgb(0, 103, 192) : Color.FromArgb(76, 194, 255);
         Invalidate();
     }
 
@@ -799,6 +967,28 @@ sealed class Buttons : Bar
         Invalidate();
     }
 
+    // Home is in the middle, with back and the open windows beside it. The settings and the arrow are at the right end; at the left one is Start, if
+    // they are in the taskbar's place, and the menu.
+    private int Side { get { return Math.Min(instead ? Height : Height * 5 / 4, Width / 8); } }
+    private float Third { get { return Math.Min((Width - 4 * Side) / 3f, 5 * Height); } }
+    private float Middle(int button)
+    {
+        if (button == Arrow) return Width - Side / 2f;
+        if (button == Gear) return Width - Side * 1.5f;
+        if (button == Start) return Side / 2f;
+        if (button == Menu_) return instead ? Side * 1.5f : Side / 2f;
+        return Width / 2f + (button - 1) * Third;
+    }
+
+    private RectangleF InfoRoom  // empty if there is not enough
+    {
+        get
+        {
+            float from = Middle(2) + Height, to = Width - 2 * Side - Height * 0.1f;
+            return instead && (clock || signs) && to - from > 3 * Height ? new RectangleF(from, 0, to - from, Height) : RectangleF.Empty;
+        }
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
@@ -807,6 +997,7 @@ sealed class Buttons : Bar
         using (Pen pen = new Pen(sign, Away ? h / 7 : h / 22))
         using (Pen edge = new Pen(line))
         using (Brush round = new SolidBrush(under))
+        using (Brush blue = new SolidBrush(accent))
         {
             pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
             pen.StartCap = pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
@@ -816,9 +1007,10 @@ sealed class Buttons : Bar
                 return;
             }
             g.DrawLine(edge, 0, 0, Width, 0);
-            for (int i = 0; i <= (PocketNT.Here ? Menu_ : Arrow); ++i)
+            for (int i = 0; i <= Start; ++i)
             {
-                float x = i == Arrow ? Width - Side / 2f : i == Menu_ ? Side / 2f : Side + (Width - 2 * Side) * (2 * i + 1) / 6f;
+                if ((i == Menu_ && !PocketNT.Here) || (i == Start && !instead)) continue;
+                float x = Middle(i);
                 if (i == pressed) g.FillEllipse(round, x - y + 2, 2, h - 4, h - 4);
                 if (i == 0) g.DrawPolygon(pen, new PointF[] { new PointF(x - r, y), new PointF(x + r * 0.75f, y - r), new PointF(x + r * 0.75f, y + r) });
                 if (i == 1) g.DrawEllipse(pen, x - r, y - r, 2 * r, 2 * r);
@@ -826,17 +1018,33 @@ sealed class Buttons : Bar
                 if (i == Menu_)
                     for (int k = -1; k <= 1; ++k) g.DrawLine(pen, x - r * 0.9f, y + k * r * 0.7f, x + r * 0.9f, y + k * r * 0.7f);
                 if (i == Arrow) g.DrawLines(pen, new PointF[] { new PointF(x - r * 0.8f, y - r * 0.4f), new PointF(x, y + r * 0.4f), new PointF(x + r * 0.8f, y - r * 0.4f) });
+                if (i == Gear)
+                {
+                    g.DrawEllipse(pen, x - r * 0.62f, y - r * 0.62f, r * 1.24f, r * 1.24f);
+                    for (int k = 0; k < 8; ++k)
+                    {
+                        float a = (float)(Math.PI * k / 4), c = (float)Math.Cos(a), s = (float)Math.Sin(a);
+                        g.DrawLine(pen, x + c * r * 0.75f, y + s * r * 0.75f, x + c * r, y + s * r);
+                    }
+                }
+                if (i == Start)
+                    for (int k = 0; k < 4; ++k) g.FillRectangle(blue, k % 2 == 0 ? x - r * 1.06f : x + r * 0.06f, k < 2 ? y - r * 1.06f : y + r * 0.06f, r, r);
             }
         }
+        RectangleF room = InfoRoom;
+        if (!room.IsEmpty) Status.Draw(g, room, true, clock, signs, Math.Min(h * 0.4f, 13 * g.DpiX / 96), sign, faint);
     }
-
-    private int Side { get { return Math.Min(Height * 3 / 2, Width / 5); } }  // the arrow's width, and the menu's at the left, so that home is in the middle
 
     private int At(Point p)
     {
         if (!ClientRectangle.Contains(p)) return -1;
-        if (!Away && p.X < Side && PocketNT.Here) return Menu_;
-        return Away || p.X >= Width - Side ? Arrow : Math.Max(0, Math.Min(2, (p.X - Side) * 3 / (Width - 2 * Side)));
+        if (Away || p.X >= Width - Side) return Arrow;
+        if (p.X >= Width - 2 * Side) return Gear;
+        if (instead && p.X < Side) return Start;
+        if (p.X < (instead ? 2 * Side : Side) && PocketNT.Here) return Menu_;
+        RectangleF room = InfoRoom;
+        if (!room.IsEmpty && p.X >= room.Left) return Info;
+        return Math.Max(0, Math.Min(2, (int)Math.Floor((p.X - Width / 2f) / Third + 1.5f)));
     }
 
     private void Press(int button)
@@ -855,7 +1063,11 @@ sealed class Buttons : Bar
     {
         int button = pressed;
         Press(-1);
-        if (e.Button == MouseButtons.Right && At(e.Location) == Menu_) settings();  // a long press in PocketNT
+        if (e.Button == MouseButtons.Right)  // a long press in PocketNT
+        {
+            if (At(e.Location) == Menu_) settings();
+            if (At(e.Location) == Start) Options();
+        }
         if (button < 0 || At(e.Location) != button) return;
         if (button == Arrow)
         {
@@ -865,6 +1077,16 @@ sealed class Buttons : Bar
         if (button == Menu_)
         {
             PocketNT.ShowMenu();
+            return;
+        }
+        if (button == Start)
+        {
+            Keys(Win);
+            return;
+        }
+        if (button == Info || button == Gear)
+        {
+            settings();
             return;
         }
         bool popup = ShellPopup();
@@ -879,6 +1101,29 @@ sealed class Buttons : Bar
         if (!Capture) Press(-1);
     }
 
+    // What the taskbar has besides, and the two menus.
+    private void Options()
+    {
+        const int Separator = 0x800, ReturnCommand = 0x100, Above = 0x20, ReadsFromRight = 0x8000, MenuFromRight = 8;
+        IntPtr before = Native.GetForegroundWindow(), menu = Native.CreatePopupMenu();
+        if (PocketNT.Here) Native.AppendMenu(menu, 0, new IntPtr(1), "قائمة PocketNT");
+        Native.AppendMenu(menu, 0, new IntPtr(2), "إعدادات WindowKeeper");
+        Native.AppendMenu(menu, Separator, IntPtr.Zero, null);
+        Native.AppendMenu(menu, 0, new IntPtr(3), "الإشعارات");
+        Native.AppendMenu(menu, 0, new IntPtr(4), "مستكشف الملفات");
+        Native.AppendMenu(menu, 0, new IntPtr(5), "إدارة المهام");
+        Native.AppendMenu(menu, 0, new IntPtr(6), "تشغيل برنامج");
+        Native.SetForegroundWindow(Handle);  // else a tap elsewhere would not close it
+        int chosen = Native.TrackPopupMenu(menu, ReturnCommand | Above | ReadsFromRight | MenuFromRight, Left, Top, 0, Handle, IntPtr.Zero);
+        Native.DestroyMenu(menu);
+        if (Native.GetForegroundWindow() == Handle && Native.IsWindowVisible(before)) Native.SetForegroundWindow(before);
+        if (chosen == 1) PocketNT.ShowMenu();
+        if (chosen == 2) settings();
+        if (chosen == 3) Keys(Win, 'N');
+        if (chosen == 4) Keys(Win, 'E');
+        if (chosen == 5) Keys(Control_, Shift_, Escape);
+        if (chosen == 6) Keys(Win, 'R');
+    }
     public static void Keys(params int[] keys)
     {
         const int Extended = 1, Up = 2;
@@ -929,7 +1174,9 @@ sealed class Keeper : NativeWindow
     public int Top { get; private set; }
     public bool ClockOn { get; private set; }
     public bool ClockLeft { get; private set; }
+    public bool SignsOn { get; private set; }
     public bool ButtonsOn { get; private set; }
+    public bool Instead { get; private set; }  // of the taskbar
     public int ButtonSize { get; private set; }
     private readonly System.Windows.Forms.Timer look = new System.Windows.Forms.Timer();
     private IntPtr front, corrected;         // the window in front, and the last one that was put back
@@ -948,8 +1195,12 @@ sealed class Keeper : NativeWindow
         ClockOn = Settings.Clock;
         ClockLeft = Settings.ClockLeft;
         ButtonsOn = Settings.Buttons;
-        ButtonSize = Settings.ButtonSize;
+        SignsOn = Settings.Signs;
+        Instead = Settings.Instead;
+        ButtonSize = Settings.ButtonSize(Instead);
         ScreenOff = Settings.ScreenOff;
+        topSet = Settings.TakenTop;
+        bottomSet = Settings.TakenBottom;
         bar = new TopBar(ShowPanel);
         buttons = new Buttons(KeepEdges, ShowPanel);
         // Not message-only: those are not told of a new screen size.
@@ -961,7 +1212,9 @@ sealed class Keeper : NativeWindow
             Size before = screen;
             screen = Now();
             KeepEdges();
-            if (before != screen) Fit(before, 0);
+            if (before == screen) return;
+            FitMaximized(WorkArea());
+            Fit(before, 0);
         };
 
         look.Interval = 1000;
@@ -971,6 +1224,7 @@ sealed class Keeper : NativeWindow
             KeepFront();
         };
         look.Start();
+        LookAtStatus(true);
         KeepEdges();
 
         watch.Interval = 10000;
@@ -979,6 +1233,7 @@ sealed class Keeper : NativeWindow
             DateTime now = DateTime.UtcNow;
             double still = (now - seen).TotalSeconds;
             seen = now;
+            LookAtStatus(true);
             if (topSet > 0 && Native.GetAsyncKeyState(1 /*VK_LBUTTON*/) >= 0) Icons.KeepBelow(topSet, WorkArea().Bottom);  // one may have come, or been dragged there
             if (still > 30) Log.Add("stood still for " + (int)still + " s, going on with the screen off: " + (ScreenOff ? "on" : "off"));
         };
@@ -1015,12 +1270,45 @@ sealed class Keeper : NativeWindow
         if (panel != null) panel.Match();
     }
 
+    public void SetSigns(bool on)
+    {
+        if (on == SignsOn) return;
+        Settings.Signs = SignsOn = on;
+        LookAtStatus(true);
+        KeepEdges();
+        if (panel != null) panel.Match();
+    }
+
+    private void LookAtStatus(bool alsoNetwork)
+    {
+        if (!Status.Look(alsoNetwork && SignsOn)) return;
+        bar.Invalidate();
+        buttons.Invalidate();
+    }
+
     public void SetButtons(bool on, int percent)
     {
         percent = Settings.InSize(percent);
         if (on == ButtonsOn && percent == ButtonSize) return;
         Settings.Buttons = ButtonsOn = on;
-        Settings.ButtonSize = ButtonSize = percent;
+        ButtonSize = percent;
+        Settings.SetButtonSize(Instead, percent);
+        KeepEdges();
+        if (panel != null) panel.Match();
+    }
+
+    public void SetInstead(bool on)
+    {
+        if (on == Instead) return;
+        Settings.Instead = Instead = on;
+        ButtonSize = Settings.ButtonSize(on);
+        Settings.Buttons = ButtonsOn = true;
+        if (on)  // what the taskbar had goes up; it can be turned off there
+        {
+            Settings.Clock = ClockOn = true;
+            Settings.Signs = SignsOn = true;
+            LookAtStatus(true);
+        }
         KeepEdges();
         if (panel != null) panel.Match();
     }
@@ -1032,24 +1320,36 @@ sealed class Keeper : NativeWindow
         int before = topSet;
         Size now = Now();
         IntPtr there = Native.FindWindow("Shell_TrayWnd", null);
-        Rectangle at;
-        bool shows = there != IntPtr.Zero && Native.IsWindowVisible(there) && Bounds(there, out at) && at.Bottom == now.Height && at.Width == now.Width && !(taskbar = at).IsEmpty;
-        int usual;
-        using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) usual = (int)(32 * g.DpiX / 96);
-        int row = ButtonsOn ? usual * ButtonSize / 100 : 0;
+        Rectangle at = Rectangle.Empty;
+        // At the lower edge, or further down where this has put it.
+        bool known = there != IntPtr.Zero && Bounds(there, out at) && at.Width == now.Width && at.Height > 0 && at.Height < now.Height / 2 && at.Top >= now.Height - at.Height && at.Top <= now.Height;
+        bool shows = known && Native.IsWindowVisible(there);
+        if (shows) taskbar = new Rectangle(at.Left, now.Height - at.Height, at.Width, at.Height);  // its own place
+        float scale;
+        using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96;
+        int usual = (int)(32 * scale), tall = !Instead ? usual : taskbar.IsEmpty ? (int)(44 * scale) : taskbar.Height;
+        bool instead = ButtonsOn && Instead;
+        int row = ButtonsOn ? tall * ButtonSize / 100 : 0;
         buttons.MatchTheme();
-        KeepWorkArea(now, buttons.Away ? 0 : row);
+        KeepWorkArea(now, instead, buttons.Away ? 0 : row);
+        if (known)
+        {
+            int to = !instead ? now.Height - at.Height : buttons.Away ? now.Height : Math.Max(now.Height - at.Height, now.Height - row);
+            if (to != at.Top) Move(there, new Rectangle(at.Left, to, at.Width, at.Height));
+        }
         bar.Cover(new Rectangle(0, 0, now.Width, topSet));
         bar.Raise();
-        bool clock = ClockOn && topSet >= usual / 2;  // it could not be read in a lower one
-        bar.Clock(clock, ClockLeft);
-        cap.Place(clock && shows ? taskbar : Rectangle.Empty, buttons.BackColor);
-        buttons.Place(now.Width, shows ? taskbar.Top : now.Height, row, usual / 2);  // a program with the whole screen has no taskbar
-        if (!shows) buttons.Raise();
+        bool readable = topSet >= usual / 2;
+        LookAtStatus(false);
+        bar.Shows(ClockOn && readable, ClockLeft, SignsOn && readable);
+        cap.Place(ClockOn && readable && shows && !instead ? taskbar : Rectangle.Empty, buttons.BackColor);
+        buttons.Shows(instead, ClockOn && !readable, SignsOn && !readable);
+        buttons.Place(now.Width, shows && !instead ? taskbar.Top : now.Height, row, usual / 2);  // a program with the whole screen has no taskbar
+        if (!shows || instead) buttons.Raise();
         if (topSet > before) Icons.KeepBelow(topSet, WorkArea().Bottom);
     }
 
-    private void KeepWorkArea(Size now, int row)
+    private void KeepWorkArea(Size now, bool instead, int row)
     {
         Rectangle work = WorkArea();
         if (work.IsEmpty) return;
@@ -1057,34 +1357,44 @@ sealed class Keeper : NativeWindow
         int top = TopFree && now.Height > now.Width ? Top : 0, bottom = work.Bottom;
         bool topOurs = work.Top <= top || work.Top == topSet, bottomOurs = taskbar.Bottom == now.Height && (work.Bottom == taskbar.Top || work.Bottom == bottomSet);
         if (!topOurs) top = work.Top;
-        if (bottomOurs) bottom = taskbar.Top - row;
+        if (bottomOurs) bottom = (instead ? now.Height : taskbar.Top) - row;
         if (top != work.Top || bottom != work.Bottom)
         {
             Native.RECT r = new Native.RECT { Left = work.Left, Top = top, Right = work.Right, Bottom = bottom };
             if (!Native.SetSystemParameter(0x2F /*SPI_SETWORKAREA*/, 0, ref r, 2 /*SPIF_SENDCHANGE*/)) return;
         }
-        if (topOurs) topSet = top;
-        if (bottomOurs) bottomSet = bottom;
+        if (topOurs && topSet != top) Settings.TakenTop = topSet = top;
+        if (bottomOurs && bottomSet != bottom) Settings.TakenBottom = bottomSet = bottom;
         if (top == work.Top && bottom == work.Bottom) return;
-        Rectangle area = Rectangle.FromLTRB(work.Left, top, work.Right, bottom);
-        Native.EnumWindows(delegate(IntPtr window, IntPtr data)
-        {
-            Rectangle at;
-            if (!Captioned(window, Native.WS_MAXIMIZE) || !Bounds(window, out at)) return true;
-            int f = Frame(window);
-            Rectangle was = Rectangle.Inflate(work, f, f);
-            if (Math.Abs(at.Top - was.Top) <= 2 && Math.Abs(at.Bottom - was.Bottom) <= 2) Move(window, Rectangle.Inflate(area, f, f));
-            return true;
-        }, IntPtr.Zero);
+        FitMaximized(Rectangle.FromLTRB(work.Left, top, work.Right, bottom));
         if (top > 0 || row > 0) Fit(now, 0);
     }
 
+    // PocketNT leaves maximized windows as they are when the work area changes: they would reach under the bars, or not as far as them.
+    private static void FitMaximized(Rectangle work)
+    {
+        Native.EnumWindows(delegate(IntPtr window, IntPtr data)
+        {
+            Rectangle at, to;
+            if (Captioned(window, Native.WS_MAXIMIZE) && Bounds(window, out at) && Misfits(window, at, work, out to)) Move(window, to);
+            return true;
+        }, IntPtr.Zero);
+    }
+
+    // Whether a maximized window is not where it belongs. One that is not as wide as the work area has a size of its own.
+    private static bool Misfits(IntPtr window, Rectangle at, Rectangle work, out Rectangle to)
+    {
+        int f = Frame(window);
+        to = Rectangle.Inflate(work, f, f);
+        return Math.Abs(at.Left - to.Left) <= 2 && Math.Abs(at.Right - to.Right) <= 2 && (Math.Abs(at.Top - to.Top) > 2 || Math.Abs(at.Bottom - to.Bottom) > 2);
+    }
     // The window in front, wherever its program or the user has put it, but not while it is being moved.
     private void KeepFront()
     {
         IntPtr window = Native.GetForegroundWindow();
-        Rectangle at;
-        if (Native.GetAsyncKeyState(1 /*VK_LBUTTON*/) < 0 || !Captioned(window, 0) || !Bounds(window, out at))
+        Rectangle at, to;
+        bool maximized = Captioned(window, Native.WS_MAXIMIZE);
+        if (Native.GetAsyncKeyState(1 /*VK_LBUTTON*/) < 0 || !(maximized || Captioned(window, 0)) || !Bounds(window, out at))
         {
             front = IntPtr.Zero;
             return;
@@ -1093,7 +1403,8 @@ sealed class Keeper : NativeWindow
         front = window;
         frontAt = at;
         if (!rests || !at.IntersectsWith(new Rectangle(Point.Empty, Now()))) return;
-        Rectangle to = Place(at, WorkArea(), Frame(window), Sizable(window));
+        if (!maximized) to = Place(at, WorkArea(), Frame(window), Sizable(window));
+        else if (!Misfits(window, at, WorkArea(), out to)) return;
         if (to == at || (window == corrected && at == correctedAt)) return;  // one that goes back there means it
         corrected = window;
         correctedAt = at;
@@ -1135,7 +1446,13 @@ sealed class Keeper : NativeWindow
         }
         else if (m.Msg == Native.WM_BUTTONS)
         {
-            SetButtons(m.WParam != IntPtr.Zero, m.LParam != IntPtr.Zero ? (int)m.LParam : ButtonSize);
+            if ((int)m.WParam > 1) SetInstead((int)m.WParam == 3);
+            else SetButtons(m.WParam != IntPtr.Zero, m.LParam != IntPtr.Zero ? (int)m.LParam : ButtonSize);
+            return;
+        }
+        else if (m.Msg == Native.WM_SIGNS)
+        {
+            SetSigns(m.WParam != IntPtr.Zero);
             return;
         }
         else if (m.Msg == Native.WM_CLOCK)
@@ -1269,11 +1586,19 @@ static class Program
         if (args.Length > 1 && args[0] == "--buttons")
         {
             int percent = 0;
-            bool on = args[1] == "on" || int.TryParse(args[1], out percent);
+            bool place = args[1] == "above" || args[1] == "instead", on = place || args[1] == "on" || int.TryParse(args[1], out percent);
             IntPtr there = Native.FindWindow(null, Keeper.Title);
-            if (there != IntPtr.Zero) return Native.PostMessage(there, Native.WM_BUTTONS, new IntPtr(on ? 1 : 0), new IntPtr(percent)) ? 0 : 1;
+            if (there != IntPtr.Zero) return Native.PostMessage(there, Native.WM_BUTTONS, new IntPtr(place ? (args[1] == "above" ? 2 : 3) : on ? 1 : 0), new IntPtr(percent)) ? 0 : 1;
             Settings.Buttons = on;
-            if (percent > 0) Settings.ButtonSize = percent;
+            if (place) Settings.Instead = args[1] == "instead";
+            if (percent > 0) Settings.SetButtonSize(Settings.Instead, percent);
+            return 0;
+        }
+        if (args.Length > 1 && args[0] == "--signs")
+        {
+            IntPtr there = Native.FindWindow(null, Keeper.Title);
+            if (there != IntPtr.Zero) return Native.PostMessage(there, Native.WM_SIGNS, new IntPtr(args[1] == "on" ? 1 : 0), IntPtr.Zero) ? 0 : 1;
+            Settings.Signs = args[1] == "on";
             return 0;
         }
         if (args.Length > 1 && args[0] == "--clock")
