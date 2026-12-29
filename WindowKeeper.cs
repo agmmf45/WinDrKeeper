@@ -30,6 +30,7 @@
 //   WindowKeeper.exe --buttons above|instead  above the taskbar, or in its place; as in its window
 //   WindowKeeper.exe --clock on|off|right|left  whether the time and the date are in that bar, and where; as in its window
 //   WindowKeeper.exe --signs on|off       whether the network and the battery are there; as in its window
+//   WindowKeeper.exe --language ar|en     what its windows speak; as in its window
 //   WindowKeeper.exe --stop               ends the one in the background
 // For tests, as if the screen had been that large before:
 //   WindowKeeper.exe --from 3120x1440        stays in the background, too
@@ -50,8 +51,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("WindowKeeper")]
 [assembly: AssemblyProduct("WindowKeeper")]
 [assembly: AssemblyDescription("Keeps windows on the phone's screen and below its camera")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 static class Native
 {
@@ -106,8 +107,10 @@ static class Native
     [StructLayout(LayoutKind.Sequential)]
     public struct POWER { public byte Plugged, Flags, Percent, Saver; public int Left, Full; }
     [DllImport("kernel32")] public static extern bool GetSystemPowerStatus(out POWER power);
+    [DllImport("iphlpapi")] public static extern int GetBestInterface(uint to, out int index);
+    [DllImport("iphlpapi")] public static extern int GetIfEntry([In, Out] byte[] row);
 
-    public const int WM_CLOSE = 0x10, WM_DISPLAYCHANGE = 0x7E, WM_SCREEN_OFF = 0x8001, WM_SHOW_WINDOW = 0x8002, WM_TOP = 0x8003, WM_BUTTONS = 0x8004, WM_CLOCK = 0x8005, WM_SIGNS = 0x8006;
+    public const int WM_CLOSE = 0x10, WM_DISPLAYCHANGE = 0x7E, WM_SCREEN_OFF = 0x8001, WM_SHOW_WINDOW = 0x8002, WM_TOP = 0x8003, WM_BUTTONS = 0x8004, WM_CLOCK = 0x8005, WM_SIGNS = 0x8006, WM_LANGUAGE = 0x8007;
     public const int WS_CAPTION = 0xC00000, WS_THICKFRAME = 0x40000, WS_MINIMIZE = 0x20000000, WS_MAXIMIZE = 0x1000000, WS_CHILD = 0x40000000;
 }
 
@@ -230,6 +233,16 @@ static class Settings
         set { Registry.SetValue(Key, "Instead", value ? 1 : 0, RegistryValueKind.DWord); }
     }
 
+    public static bool? English  // what the windows speak; nothing if it was never said
+    {
+        get
+        {
+            string there = Registry.GetValue(Key, "Language", null) as string;
+            return there == null ? (bool?)null : there == "en";
+        }
+        set { Registry.SetValue(Key, "Language", value == true ? "en" : "ar"); }
+    }
+
     // In percent of their usual row above the taskbar, or of the taskbar in its place: each has a size of its own.
     public static int ButtonSize(bool instead)
     {
@@ -263,6 +276,16 @@ static class Settings
     public static void Forget() { Registry.CurrentUser.DeleteSubKeyTree(@"Software\WindowKeeper", false); }
 }
 
+// Arabic or English: as chosen in the window or the setup. Before that it is as in Windows, but Arabic where a version is that knew
+// nothing else.
+static class Words
+{
+    public static bool English = Settings.English ?? (Setup.Installed == null && System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "ar");
+
+    public static string Of(string arabic, string english) { return English ? english : arabic; }
+    public static string Other { get { return English ? "العربية" : "English"; } }  // in its own words, for who cannot read these
+}
+
 // Installing, updating and removing.
 static class Setup
 {
@@ -286,6 +309,7 @@ static class Setup
 
     public static void Install()
     {
+        Settings.English = Words.English;
         Stop();
         Directory.CreateDirectory(Folder);
         Again(delegate { File.Copy(Application.ExecutablePath, Exe, true); });
@@ -407,24 +431,29 @@ static class Setup
 class Dialog : Form
 {
     private readonly float scale;
+    private readonly int width;
 
     protected Dialog(string title, int width, int height)
     {
         AutoScaleMode = AutoScaleMode.None;  // it takes a label's size times the scale twice
         using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96;
+        this.width = width;
         ClientSize = new Size((int)(width * scale), (int)(height * scale));
         Text = title;
         Font = new Font("Segoe UI", 11);
-        RightToLeft = RightToLeft.Yes;
+        RightToLeft = Words.English ? RightToLeft.No : RightToLeft.Yes;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
     }
 
+    // The places are those for Arabic; in English what is at the right goes to the left.
     protected void Put(Control c, string text, int x, int y, int width, int height)
     {
         c.Text = text;
+        c.RightToLeft = Words.English ? RightToLeft.No : RightToLeft.Yes;
+        if (Words.English) x = this.width - x - width;
         c.SetBounds((int)(x * scale), (int)(y * scale), (int)(width * scale), (int)(height * scale));
         Controls.Add(c);
     }
@@ -433,22 +462,21 @@ class Dialog : Form
 sealed class Installer : Dialog
 {
     private readonly Label what = new Label();
-    private readonly Button go = new Button(), cancel = new Button();
+    private readonly Button go = new Button(), cancel = new Button(), other = new Button();
+    private readonly string there = Setup.Installed;
     private bool turning;  // it shows how to turn the desktop
 
-    public Installer() : base(Setup.Name + " " + Setup.Version, 360, 230)
+    public Installer() : base(Setup.Name + " " + Setup.Version, 360, 278)
     {
-        string there = Setup.Installed;
-        Put(what, !PocketNT.Here
-            ? "هذا البرنامج للويندوز اللي يشتغل على الجوال داخل PocketNT، وما لقيته على هذا الجهاز."
-            : there == null
-            ? "يقفل مكان الكاميرا بخط أسود، ويضيف أزرار الرجوع والرئيسية والبرامج المفتوحة، ويرجّع النوافذ داخل الشاشة.\n\nيفتح تلقائياً مع ويندوز."
-            : "النسخة المثبّتة: " + there + "\nالنسخة الجديدة: " + Setup.Version + "\n\nإعداداتكم تبقى مثل ما هي.", 20, 16, 320, 146);
-        Put(go, there == null ? "تثبيت" : "تحديث", 190, 168, 150, 42);
-        Put(cancel, "إلغاء", 20, 168, 150, 42);
+        Ask();
         AcceptButton = go;
         CancelButton = cancel;
         cancel.Click += delegate { Close(); };
+        other.Click += delegate
+        {
+            Words.English = !Words.English;
+            Ask();
+        };
         go.Click += delegate
         {
             if (turning)
@@ -456,20 +484,35 @@ sealed class Installer : Dialog
                 PocketNT.ShowMenu();
                 return;
             }
-            go.Enabled = cancel.Enabled = false;
+            go.Enabled = cancel.Enabled = other.Enabled = false;
             Update();
             try
             {
                 Setup.Install();
-                Done(there == null ? "تم التثبيت" : "تم التحديث", Keeper.Now());
+                Done(there == null ? Words.Of("تم التثبيت", "Installed") : Words.Of("تم التحديث", "Updated"), Keeper.Now());
             }
             catch (Exception e)
             {
-                what.Text = "ما كمل التثبيت:\n" + e.Message;
-                Only("تم");
+                what.Text = Words.Of("ما كمل التثبيت:\n", "The setup did not finish:\n") + e.Message;
+                Only(Words.Of("تم", "Close"));
             }
         };
-        if (!PocketNT.Here) Only("إغلاق");
+    }
+
+    private void Ask()
+    {
+        Put(what, !PocketNT.Here
+            ? Words.Of("هذا البرنامج للويندوز اللي يشتغل على الجوال داخل PocketNT، وما لقيته على هذا الجهاز.",
+                "This program is for Windows running on a phone in PocketNT, which was not found on this device.")
+            : there == null
+            ? Words.Of("يقفل مكان الكاميرا بخط أسود، ويضيف أزرار الرجوع والرئيسية والبرامج المفتوحة، ويرجّع النوافذ داخل الشاشة.\n\nيفتح تلقائياً مع ويندوز.",
+                "Closes the camera's place with a black bar, adds buttons for Back, Home and the open windows, and keeps windows on the screen.\n\nIt starts with Windows.")
+            : Words.Of("النسخة المثبّتة: " + there + "\nالنسخة الجديدة: " + Setup.Version + "\n\nإعداداتكم تبقى مثل ما هي.",
+                "Installed version: " + there + "\nNew version: " + Setup.Version + "\n\nYour settings stay as they are."), 20, 16, 320, 146);
+        Put(go, there == null ? Words.Of("تثبيت", "Install") : Words.Of("تحديث", "Update"), 190, 168, 150, 42);
+        Put(cancel, Words.Of("إلغاء", "Cancel"), 20, 168, 150, 42);
+        Put(other, Words.Other, 20, 220, 320, 42);
+        if (!PocketNT.Here) Only(Words.Of("إغلاق", "Close"));
     }
 
     private void Only(string close)
@@ -482,22 +525,25 @@ sealed class Installer : Dialog
     // PocketNT lies on its side until it is told otherwise, and only its own menu can do that.
     public void Done(string done, Size screen)
     {
+        other.Visible = false;  // from here it is in the settings
         if (screen.Width <= screen.Height)
         {
-            what.Text = done + "، والبرنامج شغال الحين.\n\nإعداداته من اختصار WindowKeeper على سطح المكتب.";
-            Only("تم");
+            what.Text = done + Words.Of("، والبرنامج شغال الحين.\n\nإعداداته من الترس في صف الأزرار، أو من اختصار WindowKeeper على سطح المكتب.",
+                ". WindowKeeper is running now.\n\nIts settings open from the gear in the row of buttons, or from the WindowKeeper shortcut on the desktop.");
+            Only(Words.Of("تم", "Done"));
             return;
         }
-        what.Text = done + ". باقي توقيف الشاشة على مقاس جوالكم:\nافتحوا القائمة، ثم «العرض»، ومن «اتجاه سطح المكتب» اختاروا «عمودي»، ثم «تطبيق».";
-        Only("بعدين");
+        what.Text = done + Words.Of(". باقي توقيف الشاشة على مقاس جوالكم:\nافتحوا القائمة، ثم «العرض»، ومن «اتجاه سطح المكتب» اختاروا «عمودي»، ثم «تطبيق».",
+            ". Now make the desktop fit your phone held upright:\nopen the menu, then Display. Under \"How the desktop lies\" choose Portrait, then Apply.");
+        Only(Words.Of("بعدين", "Later"));
         turning = go.Visible = go.Enabled = true;
-        go.Text = "فتح القائمة";
+        go.Text = Words.Of("فتح القائمة", "Open the menu");
     }
 
     protected override void WndProc(ref Message m)
     {
         base.WndProc(ref m);
-        if (m.Msg == Native.WM_DISPLAYCHANGE && turning && Keeper.Now().Width < Keeper.Now().Height) Done("تم", Keeper.Now());
+        if (m.Msg == Native.WM_DISPLAYCHANGE && turning && Keeper.Now().Width < Keeper.Now().Height) Done(Words.Of("تم", "Done"), Keeper.Now());
     }
 }
 
@@ -512,29 +558,31 @@ sealed class Panel : Dialog
 
     private static RadioButton Choice() { return new RadioButton { AutoCheck = false }; }
 
-    public Panel(Keeper keeper) : base(Setup.Name, 360, 532)
+    public Panel(Keeper keeper) : base(Setup.Name, 360, 582)
     {
         this.keeper = keeper;
         Label about = new Label();
-        Button close = new Button(), stop = new Button();
-        Put(topBox, "قفل مكان الكاميرا بخط أسود", 20, 12, 320, 36);
-        Put(lower, "أعرض", 240, 50, 100, 42);
+        Button close = new Button(), stop = new Button(), other = new Button();
+        Put(topBox, Words.Of("قفل مكان الكاميرا بخط أسود", "Black bar at the camera"), 20, 12, 320, 36);
+        Put(lower, Words.Of("أعرض", "Taller"), 240, 50, 100, 42);
         Put(amount, "", 130, 50, 100, 42);
-        Put(higher, "أنحف", 20, 50, 100, 42);
-        Put(clockBox, "الساعة والتاريخ في الخط الأسود", 20, 100, 320, 36);
-        Put(right, "يمين الكاميرا", 180, 136, 136, 36);
-        Put(left, "يسار الكاميرا", 34, 136, 136, 36);
-        Put(signsBox, "الواي فاي والبطارية جنبها", 20, 176, 320, 36);
-        Put(buttonsBox, "أزرار الرجوع والرئيسية والبرامج", 20, 220, 320, 36);
-        Put(above, "فوق الشريط", 180, 256, 136, 36);
-        Put(instead, "بدل الشريط", 34, 256, 136, 36);
-        Put(larger, "أكبر", 240, 298, 100, 42);
+        Put(higher, Words.Of("أنحف", "Shorter"), 20, 50, 100, 42);
+        Put(clockBox, Words.Of("الساعة والتاريخ في الخط الأسود", "Time and date in the black bar"), 20, 100, 320, 36);
+        // These two stay on the side that they are about.
+        Put(right, Words.Of("يمين الكاميرا", "Right of it"), Words.English ? 34 : 180, 136, 136, 36);
+        Put(left, Words.Of("يسار الكاميرا", "Left of it"), Words.English ? 180 : 34, 136, 136, 36);
+        Put(signsBox, Words.Of("الواي فاي والبطارية جنبها", "Wi-Fi and battery beside them"), 20, 176, 320, 36);
+        Put(buttonsBox, Words.Of("أزرار الرجوع والرئيسية والبرامج", "Back, Home and Recents buttons"), 20, 220, 320, 36);
+        Put(above, Words.Of("فوق الشريط", "Above taskbar"), 180, 256, 136, 36);
+        Put(instead, Words.Of("بدل الشريط", "Instead of it"), 34, 256, 136, 36);
+        Put(larger, Words.Of("أكبر", "Larger"), 240, 298, 100, 42);
         Put(size, "", 130, 298, 100, 42);
-        Put(smaller, "أصغر", 20, 298, 100, 42);
-        Put(screenOffBox, "متابعة العمل والشاشة مطفأة", 20, 348, 320, 36);
-        Put(about, "يستهلك البطارية أكثر. أوقفوه إذا ما عندكم شغل يكمّل والشاشة مطفأة.", 20, 388, 320, 68);
-        Put(close, "تم", 210, 472, 130, 42);
-        Put(stop, "إيقاف البرنامج", 20, 472, 180, 42);
+        Put(smaller, Words.Of("أصغر", "Smaller"), 20, 298, 100, 42);
+        Put(screenOffBox, Words.Of("متابعة العمل والشاشة مطفأة", "Keep working with the screen off"), 20, 348, 320, 36);
+        Put(about, Words.Of("يستهلك البطارية أكثر. أوقفوه إذا ما عندكم شغل يكمّل والشاشة مطفأة.", "Uses more battery. Turn it off when nothing has to go on while the screen is off."), 20, 388, 320, 68);
+        Put(other, Words.Other, 20, 470, 320, 42);
+        Put(close, Words.Of("تم", "Done"), 210, 522, 130, 42);
+        Put(stop, Words.Of("إيقاف البرنامج", "Stop WindowKeeper"), 20, 522, 180, 42);
         amount.TextAlign = size.TextAlign = ContentAlignment.MiddleCenter;
         about.ForeColor = SystemColors.GrayText;
         Match();
@@ -553,6 +601,7 @@ sealed class Panel : Dialog
         screenOffBox.CheckedChanged += delegate { keeper.SetScreenOff(screenOffBox.Checked); };
         close.Click += delegate { Close(); };
         stop.Click += delegate { keeper.End(); };
+        other.Click += delegate { Native.PostMessage(keeper.Handle, Native.WM_LANGUAGE, new IntPtr(Words.English ? 0 : 1), IntPtr.Zero); };  // this window goes then
         AcceptButton = CancelButton = close;
         // On its side the screen may be too low for all of it.
         int room = Keeper.WorkArea().Height - (Height - ClientSize.Height);
@@ -718,8 +767,18 @@ static class Status
         return before != time + date + network + " " + battery + charging;
     }
 
-    private static int Network()  // takes some 20 ms
+    private static int Network()
     {
+        // The interface that the way out goes through. To ask for all of them takes PocketNT some 20 ms, and this less than one.
+        int index;
+        if (Native.GetBestInterface(0x08080808, out index) == 0)  // nothing is sent there
+        {
+            byte[] row = new byte[860];  // MIB_IFROW
+            BitConverter.GetBytes(index).CopyTo(row, 512);
+            int type = Native.GetIfEntry(row) == 0 ? BitConverter.ToInt32(row, 516) : 0;
+            if (type == (int)NetworkInterfaceType.Wireless80211) return Wifi;
+            if (type == (int)NetworkInterfaceType.Wwanpp || type == (int)NetworkInterfaceType.Wwanpp2) return Mobile;
+        }
         bool mobile = false;
         try
         {
@@ -1106,15 +1165,15 @@ sealed class Buttons : Bar
     {
         const int Separator = 0x800, ReturnCommand = 0x100, Above = 0x20, ReadsFromRight = 0x8000, MenuFromRight = 8;
         IntPtr before = Native.GetForegroundWindow(), menu = Native.CreatePopupMenu();
-        if (PocketNT.Here) Native.AppendMenu(menu, 0, new IntPtr(1), "قائمة PocketNT");
-        Native.AppendMenu(menu, 0, new IntPtr(2), "إعدادات WindowKeeper");
+        if (PocketNT.Here) Native.AppendMenu(menu, 0, new IntPtr(1), Words.Of("قائمة PocketNT", "PocketNT menu"));
+        Native.AppendMenu(menu, 0, new IntPtr(2), Words.Of("إعدادات WindowKeeper", "WindowKeeper settings"));
         Native.AppendMenu(menu, Separator, IntPtr.Zero, null);
-        Native.AppendMenu(menu, 0, new IntPtr(3), "الإشعارات");
-        Native.AppendMenu(menu, 0, new IntPtr(4), "مستكشف الملفات");
-        Native.AppendMenu(menu, 0, new IntPtr(5), "إدارة المهام");
-        Native.AppendMenu(menu, 0, new IntPtr(6), "تشغيل برنامج");
+        Native.AppendMenu(menu, 0, new IntPtr(3), Words.Of("الإشعارات", "Notifications"));
+        Native.AppendMenu(menu, 0, new IntPtr(4), Words.Of("مستكشف الملفات", "File Explorer"));
+        Native.AppendMenu(menu, 0, new IntPtr(5), Words.Of("إدارة المهام", "Task Manager"));
+        Native.AppendMenu(menu, 0, new IntPtr(6), Words.Of("تشغيل برنامج", "Run"));
         Native.SetForegroundWindow(Handle);  // else a tap elsewhere would not close it
-        int chosen = Native.TrackPopupMenu(menu, ReturnCommand | Above | ReadsFromRight | MenuFromRight, Left, Top, 0, Handle, IntPtr.Zero);
+        int chosen = Native.TrackPopupMenu(menu, ReturnCommand | Above | (Words.English ? 0 : ReadsFromRight | MenuFromRight), Left, Top, 0, Handle, IntPtr.Zero);
         Native.DestroyMenu(menu);
         if (Native.GetForegroundWindow() == Handle && Native.IsWindowVisible(before)) Native.SetForegroundWindow(before);
         if (chosen == 1) PocketNT.ShowMenu();
@@ -1313,6 +1372,17 @@ sealed class Keeper : NativeWindow
         if (panel != null) panel.Match();
     }
 
+    private void Speak(bool english)
+    {
+        if (english == Words.English) return;
+        Settings.English = Words.English = english;
+        if (panel == null) return;
+        Point at = panel.Location;
+        panel.Close();
+        ShowPanel();
+        panel.Location = at;
+    }
+
     public void End() { Native.PostMessage(Handle, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); }
     // Upright, the camera is at the top. When the phone lies on its side it is at the left or the right: Windows is not told which.
     private void KeepEdges()
@@ -1453,6 +1523,11 @@ sealed class Keeper : NativeWindow
         else if (m.Msg == Native.WM_SIGNS)
         {
             SetSigns(m.WParam != IntPtr.Zero);
+            return;
+        }
+        else if (m.Msg == Native.WM_LANGUAGE)
+        {
+            Speak(m.WParam != IntPtr.Zero);
             return;
         }
         else if (m.Msg == Native.WM_CLOCK)
@@ -1601,6 +1676,13 @@ static class Program
             Settings.Signs = args[1] == "on";
             return 0;
         }
+        if (args.Length > 1 && args[0] == "--language")
+        {
+            IntPtr there = Native.FindWindow(null, Keeper.Title);
+            if (there != IntPtr.Zero) return Native.PostMessage(there, Native.WM_LANGUAGE, new IntPtr(args[1] == "en" ? 1 : 0), IntPtr.Zero) ? 0 : 1;
+            Settings.English = args[1] == "en";
+            return 0;
+        }
         if (args.Length > 1 && args[0] == "--clock")
         {
             bool on = args[1] != "off";
@@ -1639,9 +1721,9 @@ static class Program
         }
         if (asked == "--uninstall")
         {
-            const MessageBoxOptions arabic = MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign;
+            MessageBoxOptions reading = Words.English ? 0 : MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign;
             bool quiet = args.Length > 1 && args[1] == "--quiet";
-            if (!quiet && MessageBox.Show("إزالة WindowKeeper وإعداداته؟", Setup.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2, arabic) != DialogResult.Yes) return 1;
+            if (!quiet && MessageBox.Show(Words.Of("إزالة WindowKeeper وإعداداته؟", "Remove WindowKeeper and its settings?"), Setup.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2, reading) != DialogResult.Yes) return 1;
             Setup.Uninstall();
             return 0;
         }

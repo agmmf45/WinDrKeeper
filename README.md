@@ -16,6 +16,8 @@
 
 التحديث بنفس الطريقة: افتحوا ملف النسخة الجديدة واضغطوا "تحديث"، والإعدادات تبقى مثل ما هي.
 
+النوافذ بالعربي أو بالإنجليزي حسب لغة ويندوز، وفيها زر يبدّل اللغة، في التثبيت وفي الإعدادات. واللي يحدّث من نسخة قديمة تبقى عنده بالعربي.
+
 الملف ما عليه توقيع رقمي، فممكن ويندوز يحذّركم أول مرة تفتحونه.
 
 ## الأزرار
@@ -93,7 +95,7 @@ A small add-on for Windows running on a phone in [PocketNT](https://github.com/e
 
 ### Install and update
 
-Get `WindowKeeper-Setup.exe` from the [latest release](../../releases/latest) and open it. It installs for the current user, and updates what is there while keeping the settings. If the desktop lies on its side, the setup leads to PocketNT's own setting for an upright one. The file is not signed, so Windows may warn about it. The program's own windows are in Arabic.
+Get `WindowKeeper-Setup.exe` from the [latest release](../../releases/latest) and open it. It installs for the current user, and updates what is there while keeping the settings. If the desktop lies on its side, the setup leads to PocketNT's own setting for an upright one. The file is not signed, so Windows may warn about it. Its windows are in English or Arabic, as Windows is; a button in the setup and in the settings changes that. After an update from a version before 1.3.0 they stay in Arabic until you change it.
 
 ### The buttons
 
@@ -105,7 +107,7 @@ They stay when a program fills the screen. The arrow puts them away and the smal
 
 ![Replaces the whole taskbar](images/6-instead-en.png)
 
-At first the buttons are above the taskbar. The option **بدل الشريط** in the settings puts them in its place, as large as it was, and their size can still be changed; **فوق الشريط** puts them back above it.
+At first the buttons are above the taskbar. The option **Instead of it** in the settings puts them in its place, as large as it was, and their size can still be changed; **Above taskbar** puts them back above it.
 
 - **The Windows sign:** a tap opens Start. A long press opens a menu with PocketNT's own menu, WindowKeeper's settings, the notifications, File Explorer, Task Manager and Run.
 - **Clock, Wi-Fi and battery:** they move to the black bar at the top, or into the row itself where there is no such bar.
@@ -129,7 +131,7 @@ Two options, both off at first: the clock on one side of the camera, Wi-Fi and b
 
 ![Any size you like](images/4-settings-en.png)
 
-They open from the gear in the row or from the `WindowKeeper` shortcut on the desktop. From the top: the bar at the camera and its height, the clock and its side, Wi-Fi and battery, the buttons, above the taskbar or in its place, their size, and going on with work while the phone's screen is off. That last one plays silence so that Android does not stop Windows; it is experimental and uses more battery.
+They open from the gear in the row or from the `WindowKeeper` shortcut on the desktop. From the top: the bar at the camera and its height, the clock and its side, Wi-Fi and battery, the buttons, above the taskbar or in its place, their size, going on with work while the phone's screen is off, and the language. Going on with the screen off plays silence so that Android does not stop Windows; it is experimental and uses more battery.
 
 WindowKeeper also puts windows back that go over the edge of the screen, also after the phone is turned.
 
