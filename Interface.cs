@@ -1,4 +1,5 @@
-﻿// The windows of WinDrKeeper: the setup, the settings and how to turn the screen. All of them are dark, with an orange dot for the camera, and
+﻿// Copyright (C) 2026 Ahmed Almalki (agmmf45). Licensed under GPL-3.0.
+// The windows of WinDrKeeper: the setup, the settings and how to turn the screen. All of them are dark, with an orange dot for the camera, and
 // large enough for a finger. They draw themselves and need nothing but Windows Forms.
 using System;
 using System.Collections.Generic;

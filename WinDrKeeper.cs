@@ -1,4 +1,5 @@
-﻿// Keeps windows on the screen, also after the phone was turned, and below the camera, and lets Windows go on while the phone's
+﻿// Copyright (C) 2026 Ahmed Almalki (agmmf45). Licensed under GPL-3.0.
+// Keeps windows on the screen, also after the phone was turned, and below the camera, and lets Windows go on while the phone's
 // screen is off.
 // It runs inside Windows and changes nothing of PocketNT.
 //

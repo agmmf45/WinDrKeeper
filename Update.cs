@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Ahmed Almalki (agmmf45). Licensed under GPL-3.0.
 // Updates by itself, without weight: the program in the background only starts itself once more, once a day. That one asks GitHub for the
 // number of the latest release, which is a few hundred bytes, and ends. Only when there is a newer one does it fetch the setup and start it.
 // It takes no file without a signature by the key of tools/sign.ps1: what somebody else puts on the page is not run.
